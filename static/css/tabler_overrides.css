@@ -87,6 +87,10 @@ header.navbar.sticky-top.is-scrolled {
     max-width: 800px;
 }
 
+/* Placeholders: Tabler's gray-400 is 2.6:1 on white; the secondary text colour
+   is 4.8:1 (5.8:1 in dark mode). Applies to every field, not just search. */
+.form-control::placeholder { color: var(--tblr-secondary); opacity: 1; }
+
 /* "/" shortcut hint. Tabler already right-aligns it as the last addon; this
    only keeps it out of the way of clicks and fades it while the field is in use. */
 .topbar-search .topbar-search-hint {
@@ -753,6 +757,10 @@ body.resizing {
 /* Metric card trend: 30-day sparkline from the class statistics plus a change
    badge beside the count, both delivered with the /api/metric response. */
 .vs-metric-change { font-size: .875rem; font-weight: var(--tblr-font-weight-medium); margin-left: .5rem; white-space: nowrap; }
+/* Tabler's green is 2.7:1 on a white card and its red 3.2:1 on a dark one;
+   each is shifted only in the theme where it fails (≥4.5:1 in both). */
+.vs-metric-change.text-green { color: light-dark(color-mix(in oklab, var(--tblr-green) 72%, black), var(--tblr-green)) !important; }
+.vs-metric-change.text-red { color: light-dark(var(--tblr-red), color-mix(in oklab, var(--tblr-red) 70%, white)) !important; }
 .vs-metric-trend:empty { display: none; }
 /* A count that could not be computed. In a metric card it stacks under the
    title at body size, so it reads as a status, not as a figure; inside a

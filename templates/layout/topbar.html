@@ -158,8 +158,9 @@
         </select>
       </div>
       {{ end }}
-      <!-- darkmode button -->
-      <div class="nav-item">
+      <!-- darkmode button; on phones it moves into the settings menu
+           ([data-theme-toggle] there) so the topbar fits 360px -->
+      <div class="nav-item d-none d-sm-flex">
         <a href="#" id="theme-toggle" class="nav-link" data-bs-toggle="tooltip" data-bs-placement="bottom" aria-label="{{ t "topbar.enableDarkMode" "Enable dark mode" }}" data-bs-original-title="{{ t "topbar.enableDarkMode" "Enable dark mode" }}">
           <i id="theme-icon" data-lucide="moon" aria-hidden="true" class="icon"></i>
         </a>
@@ -173,7 +174,7 @@
       <!-- feedback button: opens #feedbackModal, which hands off to a prefilled
            GitHub issue (static/js/feedback.js). Hidden when feedback_url is unset. -->
       {{ if feedbackURL }}
-      <div class="nav-item">
+      <div class="nav-item d-none d-sm-flex">
         <a href="#" class="nav-link" data-bs-toggle="modal" data-bs-target="#feedbackModal" title="{{ t "feedback.button" "Send feedback" }}" aria-label="{{ t "feedback.button" "Send feedback" }}">
           <i data-lucide="message-square-heart" class="icon"></i>
         </a>
@@ -199,10 +200,19 @@
             <div class="dropdown-divider"></div>
           </div>
           {{ end }}
-          <!-- Assistant, narrow screens only: its topbar button is hidden there. -->
+          <!-- Assistant, dark mode and feedback, narrow screens only: their
+               topbar buttons are hidden there so the bar fits a 360px phone. -->
           <a class="dropdown-item d-sm-none" href="#" id="right-sidebar-toggle-menu">
             <i data-lucide="bot" class="icon dropdown-item-icon"></i>{{ t "topbar.assistant" "Otto, the assistant" }}
           </a>
+          <a class="dropdown-item d-sm-none" href="#" data-theme-toggle>
+            <i data-lucide="moon" class="icon dropdown-item-icon" data-theme-toggle-icon></i><span data-theme-toggle-label>{{ t "topbar.enableDarkMode" "Enable dark mode" }}</span>
+          </a>
+          {{ if feedbackURL }}
+          <a class="dropdown-item d-sm-none" href="#" data-bs-toggle="modal" data-bs-target="#feedbackModal">
+            <i data-lucide="message-square-heart" class="icon dropdown-item-icon"></i>{{ t "feedback.button" "Send feedback" }}
+          </a>
+          {{ end }}
           <div class="dropdown-divider d-sm-none"></div>
           <h6 class="dropdown-header">{{ t "topbar.settings" "Settings" }}</h6>
           <a class="dropdown-item" href="#" data-bs-toggle="modal" data-bs-target="#uploadDataModal">

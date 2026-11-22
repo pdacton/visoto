@@ -6,8 +6,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
   // Helper to update icon and tooltip based on theme
   function updateThemeToggle(theme) {
-    if (!themeToggle) return;
-    const themeIcon = themeToggle.querySelector('#theme-icon');
+    const themeIcon = themeToggle && themeToggle.querySelector('#theme-icon');
 
     // switch the icon
     if (themeIcon) {
@@ -25,7 +24,9 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     // switch the container of the icon
-    if (theme === 'dark') {
+    if (!themeToggle) {
+      // no topbar button on this page
+    } else if (theme === 'dark') {
       var enableLight = vsT('js.theme.enableLight', 'Enable light mode');
       themeToggle.setAttribute('aria-label', enableLight);
       themeToggle.setAttribute('data-bs-original-title', enableLight);
@@ -35,9 +36,20 @@ document.addEventListener('DOMContentLoaded', function () {
       themeToggle.setAttribute('data-bs-original-title', enableDark);
     }
     
+    // The phone stand-in in the settings menu (topbar.html, [data-theme-toggle]).
+    document.querySelectorAll('[data-theme-toggle]').forEach(function (item) {
+      var label = item.querySelector('[data-theme-toggle-label]');
+      var icon = item.querySelector('[data-theme-toggle-icon]');
+      if (label) label.textContent = theme === 'dark'
+        ? vsT('js.theme.enableLight', 'Enable light mode')
+        : vsT('js.theme.enableDark', 'Enable dark mode');
+      if (icon) icon.setAttribute('data-lucide', theme === 'dark' ? 'sun' : 'moon');
+    });
+    if (window.lucide) window.lucide.createIcons();
+
     // If using Bootstrap tooltips, update the tooltip if already initialized
     // Note: Tabler exposes Bootstrap under tabler.bootstrap
-    if (window.tabler && window.tabler.bootstrap && window.tabler.bootstrap.Tooltip) {
+    if (themeToggle && window.tabler && window.tabler.bootstrap && window.tabler.bootstrap.Tooltip) {
       const tooltip = window.tabler.bootstrap.Tooltip.getInstance(themeToggle);
       if (tooltip) tooltip.setContent({ '.tooltip-inner': themeToggle.getAttribute('data-bs-original-title') });
     }
@@ -58,11 +70,16 @@ document.addEventListener('DOMContentLoaded', function () {
     updateThemeToggle(currentTheme);
   }
 
-  themeToggle?.addEventListener('click', function () {
+  function toggleTheme(event) {
+    event.preventDefault();
     const currentTheme = html.getAttribute('data-bs-theme');
     const newTheme = currentTheme === 'dark' ? 'light' : 'dark';
     html.setAttribute('data-bs-theme', newTheme);
     localStorage.setItem('bs-theme', newTheme);
     updateThemeToggle(newTheme);
+  }
+  themeToggle?.addEventListener('click', toggleTheme);
+  document.querySelectorAll('[data-theme-toggle]').forEach(function (item) {
+    item.addEventListener('click', toggleTheme);
   });
 });
