@@ -27,6 +27,9 @@
     - title:    (optional) card title, passed through to sparqlTable
     - icon:     (optional) Lucide icon name for the card header
     - collapsed: (optional) if truthy, the loaded table's card starts collapsed
+    - classChange: (optional) the variable holding class IRIs; the server appends
+                   a "change30d" column with each class's 30-day change from the
+                   daily class statistics (empty on endpoints without them)
     - trigger:  (optional) HTMX trigger; defaults to "load" (eager, like metrics).
                 Pass a custom event (e.g. "showData") to defer until first reveal.
     - searchProp: (optional) name property used by the working-set "Search all"
@@ -143,6 +146,7 @@
        rebuild; max caps the working-set size. */}}
   {{ with .searchProp }}{{ $url = printf "%s&searchProp=%s" $url (urlquery .) }}{{ end }}
   {{ with .max }}{{ $url = printf "%s&max=%s" $url (urlquery (printf "%v" .)) }}{{ end }}
+  {{ with .classChange }}{{ $url = printf "%s&classChange=%s" $url (urlquery .) }}{{ end }}
   {{/* No facetFor here: the handler derives it from the declared columns — a table
        is faceted when one of them carries a filter — and puts it in the fragment. */}}
 

@@ -118,15 +118,18 @@
       {{ if eq .SearchProvider "qlever" }}{{ $classQuery = "allClassesQLever" }}{{ end }}
       <sparql-columns for="allClasses">
         <sparql-column var="class" icon filter></sparql-column>
+        <sparql-column var="change30d" label="30 days" tip="Change in instances over 30 days, from the daily class statistics. Empty on endpoints that do not collect them."></sparql-column>
       </sparql-columns>
       <sparql-columns for="allClassesQLever">
         <sparql-column var="class" icon filter></sparql-column>
+        <sparql-column var="change30d" label="30 days" tip="Change in instances over 30 days, from the daily class statistics. Empty on endpoints that do not collect them."></sparql-column>
       </sparql-columns>
 
       {{ template "sparqlAsyncTable" (dict
           "queryId" $classQuery
           "title" (t "card.classes" "Classes")
-          "icon" "circle-dot")
+          "icon" "circle-dot"
+          "classChange" "class")
       }}
     </div>
 

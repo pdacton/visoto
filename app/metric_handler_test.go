@@ -9,8 +9,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gin-gonic/gin"
 	"github.com/pdacton/visoto/internal/classstats"
 	"github.com/pdacton/visoto/internal/config"
+	"github.com/pdacton/visoto/internal/sparql"
 )
 
 // TestMetricHandlerReportsFailure: a count the endpoint cannot answer must come
@@ -141,5 +143,26 @@ func TestTrendIsCurrent(t *testing.T) {
 		if got := trendIsCurrent(tc.trend); got != tc.want {
 			t.Errorf("trendIsCurrent(%+v) = %v, want %v", tc.trend, got, tc.want)
 		}
+	}
+}
+
+// TestAddClassChangeWithoutStatistics: the column is always added, and stays
+// empty on an endpoint that collects no class statistics.
+func TestAddClassChangeWithoutStatistics(t *testing.T) {
+	saved := classStats
+	classStats = nil
+	t.Cleanup(func() { classStats = saved })
+	c, _ := gin.CreateTestContext(httptest.NewRecorder())
+	c.Request = httptest.NewRequest(http.MethodGet, "/api/async-table/x", nil)
+	result := sparql.QueryResult{
+		Vars:     []string{"class"},
+		Bindings: []map[string]sparql.Binding{{"class": {Type: "uri", Value: "https://example.org/A"}}},
+	}
+	addClassChange(c, &result, "class")
+	if got := result.Vars; len(got) != 2 || got[1] != classChangeVar {
+		t.Errorf("Vars = %v, want the %s column appended", got, classChangeVar)
+	}
+	if _, ok := result.Bindings[0][classChangeVar]; ok {
+		t.Errorf("row got a change value without statistics: %v", result.Bindings[0])
 	}
 }

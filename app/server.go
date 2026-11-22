@@ -834,8 +834,60 @@ func asyncTableHandler(c *gin.Context) {
 		// Surface the error inside the table card (sparqlTable renders result.Error).
 		result.Error = err.Error()
 	}
+	if classVar := c.Query("classChange"); classVar != "" && err == nil {
+		addClassChange(c, &result, classVar)
+	}
 	params["result"] = result
 	renderTableFragment(c, params, err == nil)
+}
+
+// classChangeDays is the window of the class table's growth column.
+const classChangeDays = 30
+
+// classChangeVar is the column addClassChange appends; the template labels it
+// with <sparql-column var="change30d" label=…>.
+const classChangeVar = "change30d"
+
+// addClassChange appends a column with each class's change in instance count
+// over classChangeDays, from the daily class statistics (sparqlAsyncTable
+// "classChange" names the variable that holds the class IRI). The column is
+// always added; its cells stay empty on endpoints without statistics, before
+// a snapshot that old exists, and for classes the statistics did not count
+// then and now.
+func addClassChange(c *gin.Context, result *sparql.QueryResult, classVar string) {
+	result.Vars = append(result.Vars, classChangeVar)
+	ep := activeEndpoint(c)
+	if ep == nil || classStats == nil {
+		return
+	}
+	snap, src := classStats.For(ep.Slug)
+	if snap == nil {
+		return
+	}
+	changes, err := classStats.Changes(src, classChangeDays)
+	if err != nil || changes == nil || changes.From == "" {
+		return
+	}
+	pct := make(map[string]float64, len(changes.Changes))
+	for _, ch := range changes.Changes {
+		if ch.Pct != nil {
+			pct[ch.Class] = *ch.Pct
+		}
+	}
+	for _, row := range result.Bindings {
+		b, ok := row[classVar]
+		if !ok || b.Type != "uri" {
+			continue
+		}
+		p, changed := pct[b.Value]
+		if _, counted := snap.Counts[b.Value]; !changed && !counted {
+			continue
+		}
+		// Unchanged classes are absent from Changes but counted in the snapshot.
+		// The sign stays explicit so the column reads as a change, and the table's
+		// sorter parses the leading number.
+		row[classChangeVar] = sparql.Binding{Type: "literal", Value: fmt.Sprintf("%+.1f%%", p*100)}
+	}
 }
 
 // renderTableFragment renders the sparqlTable partial and writes it as an HTML
