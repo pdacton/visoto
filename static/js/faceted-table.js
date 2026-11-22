@@ -44,10 +44,10 @@
   // JS, not by the browser as a document subresource. A hard reload
   // (Ctrl-Shift-R) only bypasses the HTTP cache for browser-initiated requests —
   // by the time these fetch()es run the navigation is finished and that flag no
-  // longer applies. With Cache-Control: public, max-age=21600 on those routes,
-  // the effect is that Ctrl-Shift-R refreshes the JS/CSS but serves table data
-  // that can be up to 6h old (and, if a query's SELECT vars changed, of the wrong
-  // shape entirely).
+  // longer applies. When those routes sent a 6h browser max-age, the effect was
+  // that Ctrl-Shift-R refreshed the JS/CSS but served table data up to 6h old.
+  // The /api tier now sends max-age=0 (apiCacheControl, app/etag.go), so this is
+  // a belt-and-braces guard against a cached copy from before that change.
   //
   // So we make these requests inherit the page's reload intent: normal
   // navigations use "default" (full caching, no extra round-trips), reloads use

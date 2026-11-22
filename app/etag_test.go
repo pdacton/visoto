@@ -180,8 +180,8 @@ func TestURLPureGetsNoETagOrVary(t *testing.T) {
 		t.Errorf("URL-pure response carried Vary %q", got)
 	}
 	cc := w.Header().Get("Cache-Control")
-	if !strings.Contains(cc, "max-age=21600") || !strings.Contains(cc, "s-maxage=21600") {
-		t.Errorf("Cache-Control = %q, want max-age and s-maxage of 21600", cc)
+	if !strings.Contains(cc, "public, max-age=0,") || !strings.Contains(cc, "s-maxage=21600") {
+		t.Errorf("Cache-Control = %q, want browser max-age=0 and s-maxage of 21600", cc)
 	}
 	if strings.Contains(cc, "must-revalidate") {
 		t.Errorf("Cache-Control = %q, want no must-revalidate on the API tier", cc)

@@ -86,23 +86,24 @@ func isURLPure(c *gin.Context) bool {
 	return b
 }
 
-// apiMaxAge is how long a URL-pure /api fragment may be served without asking the
-// origin, in seconds (6h, matching the page tier's shared TTL).
+// apiMaxAge is how long Souin may serve a URL-pure /api fragment without asking
+// the origin, in seconds (6h, matching the page tier's shared TTL).
 const apiMaxAge = "21600"
 
 // apiCacheControl builds the Cache-Control for a URL-pure /api response.
 //
-// Unlike the page tier this max-age applies to the *browser* too, which is the
-// point: with the language on the URL there is nothing a revalidation could
-// discover that a plain cache hit would get wrong, so the conditional round-trip
-// every fragment costs today disappears.
+// The 6h lifetime is for the shared cache only (s-maxage); browsers get
+// max-age=0 and fetch the fragment again on every page view, which Souin
+// answers from its cache without touching the endpoint. A browser max-age
+// used to be set here too, and that kept counts and tables stale for up to 6h:
+// htmx fragments are requested after the page has loaded, so even Ctrl+Shift+R
+// served them from the browser cache, and a Souin purge ("Clear cache") never
+// reached a browser that already held them.
 //
-// Deliberately no "immutable": the underlying SPARQL data does change, and
-// immutable would defeat the force-reload escape hatch the table JS relies on
-// (fetchOptions sets cache: "reload" on a reload navigation).
+// Deliberately no "immutable": the underlying SPARQL data does change.
 func apiCacheControl(cacheable bool) string {
 	if cacheable {
-		return "public, max-age=" + apiMaxAge + ", s-maxage=" + apiMaxAge
+		return "public, max-age=0, s-maxage=" + apiMaxAge
 	}
 	// On this tier "not cacheable" only ever means a transient or error
 	// response, and there is no revalidation machinery left to make max-age=0
