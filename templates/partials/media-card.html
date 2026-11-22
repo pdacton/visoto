@@ -17,6 +17,7 @@
                  preview is given, "video" when the URL contains ".mp4", else
                  "link". A media fragment (#t=43,144) plays just that segment.
     - preview:   (optional) image URL shown for kind "image"; the image links to url
+    - poster:    (optional) image shown on a video before it plays (local path)
     - alt:       (optional) alt text / accessible name of the media
     - title:     (optional) card header title; no header when absent
     - icon:      (optional) Lucide icon for the header; defaults by kind
@@ -60,11 +61,11 @@
 
   {{ if eq $kind "video" }}
     {{ if .compact }}
-      <video class="card-img-top d-block bg-dark" controls preload="metadata" src="{{ $url }}"
+      <video class="card-img-top d-block bg-dark" controls preload="metadata" src="{{ $url }}"{{ with .poster }} poster="{{ . }}"{{ end }}
              {{ with .alt }}aria-label="{{ . }}"{{ end }}
              style="height: 200px; object-fit: cover;"></video>
     {{ else }}
-      <video class="w-100 d-block bg-dark" controls preload="metadata" src="{{ $url }}"
+      <video class="w-100 d-block bg-dark" controls preload="metadata" src="{{ $url }}"{{ with .poster }} poster="{{ . }}"{{ end }}
              {{ with .alt }}aria-label="{{ . }}"{{ end }}></video>
     {{ end }}
   {{ else if eq $kind "image" }}
@@ -83,7 +84,7 @@
     <div class="card-body d-flex flex-column">
       {{ with .heading }}<h3 class="card-title fs-3 fw-bold mb-2">{{ . }}</h3>{{ end }}
       {{ with .subheader }}<div class="subheader">{{ . }}</div>{{ end }}
-      {{ with .body }}<p class="text-secondary mt-auto mb-0">{{ . }}</p>{{ end }}
+      {{ with .body }}<p class="text-secondary mb-0">{{ . }}</p>{{ end }}
     </div>
   {{ end }}
 

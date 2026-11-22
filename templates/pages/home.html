@@ -13,7 +13,7 @@
         <img src="/static/img/cards/municipalities.jpg" class="card-img-top" alt="{{ t "page.home.swissTownByTheRiver" "Houses along a river in a Swiss town" }}" title="Photo: Tucker Monticelli on Unsplash" style="height: 200px; object-fit: cover;">
         <div class="card-body d-flex flex-column">
           <h3 class="card-title fs-3 fw-bold mb-2">{{ t "page.home.municipalities" "Swiss Municipalities" }}</h3>
-          <p class="text-secondary mt-auto">{{ tHTML "page.home.checkOutTheChangeHistory" "Check out the <a href=\"/resource?iri=https%3A%2F%2Fld.admin.ch%2Fmunicipality%2F3871\">change history of Klosters</a> (an example for a simpler merge), <a href=\"/resource?iri=https%3A%2F%2Fld.admin.ch%2Fmunicipality%2F2262\">Gurmels</a> (a rich example with many mutations), or <a href=\"/resource?iri=https%3A%2F%2Fld.admin.ch%2Fmunicipality%2F363\">Ostermundigen</a> (an example for a split)." }}</p>
+          <p class="text-secondary mb-0">{{ tHTML "page.home.checkOutTheChangeHistory" "Check out the <a href=\"/resource?iri=https%3A%2F%2Fld.admin.ch%2Fmunicipality%2F3871\">change history of Klosters</a> (an example for a simpler merge), <a href=\"/resource?iri=https%3A%2F%2Fld.admin.ch%2Fmunicipality%2F2262\">Gurmels</a> (a rich example with many mutations), or <a href=\"/resource?iri=https%3A%2F%2Fld.admin.ch%2Fmunicipality%2F363\">Ostermundigen</a> (an example for a split)." }}</p>
         </div>
       </div>
     </div>
@@ -21,7 +21,8 @@
     <!-- Federal Archives card: a newsreel clip from the Swiss Federal Archives
          (RiC-O, graph sfa/ais), through the same partials/media-card.html as the
          Digital copy card on the record page. The #t= fragment plays just this
-         item out of the weekly reel. -->
+         item out of the weekly reel. Poster: the frame at 2:01.5 of that clip
+         (Swiss Federal Archives), so the card never shows black before it loads. -->
     <div class="col-sm-6 col-md-4 vs-col-xwide-2">
       {{ template "mediaCard" (dict
           "url"       "https://media.zem.ch/01WS/1957/SFW_0761.mp4#t=121,144"
@@ -29,6 +30,7 @@
           "compact"   true
           "hideOpen"  true
           "cardClass" "h-100"
+          "poster"    "/static/img/cards/unterbaech.jpg"
           "alt"       (t "page.home.unterbaechVideo" "Newsreel: women's suffrage in Unterbäch, 1957")
           "heading"   (t "page.home.federalArchives" "Swiss Federal Archives")
           "body"      (tHTML "page.home.unterbaech" "In March 1957 the women of Unterbäch cast the first women's votes in Switzerland, 14 years before national suffrage. Watch the newsreel and explore <a href=\"/resource?iri=https%3A%2F%2Fculture.ld.admin.ch%2Fais%2F21684135\">the record</a> in the Federal Archives' holdings.")) }}
@@ -41,7 +43,7 @@
         <img src="/static/img/cards/staatskalender.jpg" class="card-img-top" alt="{{ t "page.home.bundeshausWest" "Bundeshaus West in Bern" }}" title="Bundeshaus West · Superikonoskop, CC BY-SA 4.0" style="height: 200px; object-fit: cover;">
         <div class="card-body d-flex flex-column">
           <h3 class="card-title fs-3 fw-bold mb-2">{{ t "page.home.staatskalender" "Federal Directory (Staatskalender)" }}</h3>
-          <p class="text-secondary mt-auto">{{ tHTML "page.home.staatskalenderText" "Who does what in the federal administration? Browse the departments, offices and units of the <a href=\"/resource?iri=http%3A%2F%2Fschema.org%2FGovernmentOrganization\">Staatskalender</a>." }}</p>
+          <p class="text-secondary mb-0">{{ tHTML "page.home.staatskalenderText" "Who does what in the federal administration? Browse the departments, offices and units of the <a href=\"/resource?iri=http%3A%2F%2Fschema.org%2FGovernmentOrganization\">Staatskalender</a>." }}</p>
         </div>
       </div>
     </div>
@@ -54,7 +56,7 @@
         <img src="https://www.bkw.ch/fileadmin/user_upload/02_Gebaeude/02_04_Gebaeudetechnik/Elektro/Elektro__c__BKW_Building_Solutions_AG_51.jpg" class="card-img-top" alt="{{ t "page.home.industrialBuilding" "Industrial building" }}" style="height: 200px; object-fit: cover;">
         <div class="card-body d-flex flex-column">
           <h3 class="card-title fs-3 fw-bold mb-2">{{ t "page.home.interoperability" "Data Interoperability" }}</h3>
-          <p class="text-secondary mt-auto">{{ tHTML "page.home.interoperabilityNogaText" "Data fits together when everyone uses the same codes. Browse the <a href=\"/resource?iri=http%3A%2F%2Fwww.w3.org%2F2004%2F02%2Fskos%2Fcore%23ConceptScheme\">concept schemes</a> – shared code lists and classifications, many of them from I14Y, the Swiss interoperability platform – such as the <a href=\"/resource?iri=https%3A%2F%2Fregister.ld.admin.ch%2Fi14y%2Fconcept%2FnogaCode%2Fversion%2F2.0.0\">NOGA nomenclature</a> of economic activities." }}</p>
+          <p class="text-secondary mb-0">{{ tHTML "page.home.interoperabilityNogaText" "Data fits together when everyone uses the same codes. Browse the <a href=\"/resource?iri=http%3A%2F%2Fwww.w3.org%2F2004%2F02%2Fskos%2Fcore%23ConceptScheme\">concept schemes</a> – shared code lists and classifications, many of them from I14Y, the Swiss interoperability platform – such as the <a href=\"/resource?iri=https%3A%2F%2Fregister.ld.admin.ch%2Fi14y%2Fconcept%2FnogaCode%2Fversion%2F2.0.0\">NOGA nomenclature</a> of economic activities." }}</p>
         </div>
       </div>
     </div>
@@ -66,7 +68,7 @@
         <img src="/static/img/cards/plazi.jpg" class="card-img-top" alt="{{ t "page.home.trexSkeleton" "Tyrannosaurus rex skeleton" }}" title="Tyrannosaurus rex, Smithsonian National Museum of Natural History · USDA, public domain" style="height: 200px; object-fit: cover;">
         <div class="card-body d-flex flex-column">
           <h3 class="card-title fs-3 fw-bold mb-2">{{ t "page.home.plazi" "Plazi Species" }}</h3>
-          <p class="text-secondary mt-auto">{{ tHTML "page.home.plaziText" "One of the largest datasets in LINDAS: species descriptions from the scientific literature, made searchable by Plazi. Say hello to <a href=\"/resource?iri=https%3A%2F%2Ftaxon-name.plazi.org%2Fid%2FAnimalia%2FTyrannosaurus_rex\"><i>Tyrannosaurus rex</i></a>, or browse the whole <a href=\"/plazi.html\">tree of life</a>." }}</p>
+          <p class="text-secondary mb-0">{{ tHTML "page.home.plaziText" "One of the largest datasets in LINDAS: species descriptions from the scientific literature, made searchable by Plazi. Say hello to <a href=\"/resource?iri=https%3A%2F%2Ftaxon-name.plazi.org%2Fid%2FAnimalia%2FTyrannosaurus_rex\"><i>Tyrannosaurus rex</i></a>, or browse the whole <a href=\"/plazi.html\">tree of life</a>." }}</p>
         </div>
       </div>
     </div>
@@ -78,7 +80,7 @@
         <img src="/static/img/cards/system-map.jpg" class="card-img-top" alt="{{ t "page.home.marsGraph" "Graph of the MARS III system architecture" }}" style="height: 200px; object-fit: cover;">
         <div class="card-body d-flex flex-column">
           <h3 class="card-title fs-3 fw-bold mb-2">{{ t "page.home.systemMap" "Agricultural System Map" }}</h3>
-          <p class="text-secondary mt-auto">{{ tHTML "page.home.systemMapText" "Which IT systems keep Swiss agriculture running, and how do they depend on each other? Explore the <a href=\"/resource?iri=https%3A%2F%2Fagriculture.ld.admin.ch%2Fsystem-map%2F&endpoint=lindas-cached\">DigiAgriFoodCH system map</a>, or follow the data through the <a href=\"/resource?iri=https%3A%2F%2Fagriculture.ld.admin.ch%2Fsystem-map%2FSaAA0IQkj02jgbLEb&endpoint=lindas-cached\">MARS III system architecture</a>." }}</p>
+          <p class="text-secondary mb-0">{{ tHTML "page.home.systemMapText" "Which IT systems keep Swiss agriculture running, and how do they depend on each other? Explore the <a href=\"/resource?iri=https%3A%2F%2Fagriculture.ld.admin.ch%2Fsystem-map%2F\">DigiAgriFoodCH system map</a>, or follow the data through the <a href=\"/resource?iri=https%3A%2F%2Fagriculture.ld.admin.ch%2Fsystem-map%2FSaAA0IQkj02jgbLEb\">MARS III system architecture</a>." }}</p>
         </div>
       </div>
     </div>
@@ -116,7 +118,7 @@
         <div class="card-body d-flex flex-column">
           <img src="/static/img/resource/dblp/Article.svg" class="mb-3" width="48" height="48" alt="">
           <h3 class="card-title fs-3 fw-bold mb-2">{{ t "page.home.dblpClassic" "A classic paper" }}</h3>
-          <p class="text-secondary mt-auto">{{ tHTML "page.home.dblpClassicText" "In 1978 <a href=\"/resource?iri=https%3A%2F%2Fdblp.org%2Fpid%2Fl%2FLeslieLamport\">Leslie Lamport</a> showed how to order events without a shared clock. See who still cites <a href=\"/resource?iri=https%3A%2F%2Fdblp.org%2Frec%2Fjournals%2Fcacm%2FLamport78\">Time, Clocks, and the Ordering of Events in a Distributed System</a> today." }}</p>
+          <p class="text-secondary mb-0">{{ tHTML "page.home.dblpClassicText" "In 1978 <a href=\"/resource?iri=https%3A%2F%2Fdblp.org%2Fpid%2Fl%2FLeslieLamport\">Leslie Lamport</a> showed how to order events without a shared clock. See who still cites <a href=\"/resource?iri=https%3A%2F%2Fdblp.org%2Frec%2Fjournals%2Fcacm%2FLamport78\">Time, Clocks, and the Ordering of Events in a Distributed System</a> today." }}</p>
         </div>
       </div>
     </div>
@@ -127,7 +129,7 @@
         <div class="card-body d-flex flex-column">
           <img src="/static/img/resource/schema/Person.svg" class="mb-3" width="48" height="48" alt="">
           <h3 class="card-title fs-3 fw-bold mb-2">{{ t "page.home.dblpWirth" "Computer science in Switzerland" }}</h3>
-          <p class="text-secondary mt-auto">{{ tHTML "page.home.dblpWirthText" "Follow <a href=\"/resource?iri=https%3A%2F%2Fdblp.org%2Fpid%2Fw%2FNiklausWirth\">Niklaus Wirth</a>, creator of Pascal and Oberon, through his publications and co-authors, or browse the researchers affiliated with <a href=\"/resource?iri=https%3A%2F%2Fdblp.org%2Finst%2F1%2F339\">ETH Zurich</a>." }}</p>
+          <p class="text-secondary mb-0">{{ tHTML "page.home.dblpWirthText" "Follow <a href=\"/resource?iri=https%3A%2F%2Fdblp.org%2Fpid%2Fw%2FNiklausWirth\">Niklaus Wirth</a>, creator of Pascal and Oberon, through his publications and co-authors, or browse the researchers affiliated with <a href=\"/resource?iri=https%3A%2F%2Fdblp.org%2Finst%2F1%2F339\">ETH Zurich</a>." }}</p>
         </div>
       </div>
     </div>
@@ -138,7 +140,7 @@
         <div class="card-body d-flex flex-column">
           <img src="/static/img/resource/dblp/Journal.svg" class="mb-3" width="48" height="48" alt="">
           <h3 class="card-title fs-3 fw-bold mb-2">{{ t "page.home.dblpVenues" "Conferences and journals" }}</h3>
-          <p class="text-secondary mt-auto">{{ tHTML "page.home.dblpVenuesText" "Every paper belongs to a venue. Compare the <a href=\"/resource?iri=dblp:Conference\">conferences</a> and <a href=\"/resource?iri=dblp:Journal\">journals</a>, or watch preprints pile up year by year in <a href=\"/resource?iri=https%3A%2F%2Fdblp.org%2Fstreams%2Fjournals%2Fcorr\">CoRR</a>, the arXiv section for computer science." }}</p>
+          <p class="text-secondary mb-0">{{ tHTML "page.home.dblpVenuesText" "Every paper belongs to a venue. Compare the <a href=\"/resource?iri=dblp:Conference\">conferences</a> and <a href=\"/resource?iri=dblp:Journal\">journals</a>, or watch preprints pile up year by year in <a href=\"/resource?iri=https%3A%2F%2Fdblp.org%2Fstreams%2Fjournals%2Fcorr\">CoRR</a>, the arXiv section for computer science." }}</p>
         </div>
       </div>
     </div>
