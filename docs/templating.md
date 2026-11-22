@@ -864,7 +864,12 @@ Async metric card, loaded via HTMX after the page renders. Pairs with `<sparql-a
 | `queryId` | Must match the `id` of a `<sparql-async>` element. |
 | `title` | Card label. |
 | `href` | Optional link URL for the metric. |
-| `icon` | Lucide icon name. |
+| `icon` | Path to an SVG icon. |
+| `iri` | Optional resource IRI, substituted for `??` in the query. |
+| `class` | Optional CURIE/IRI of the class the query counts. Set it only when the query is exactly `COUNT(DISTINCT ?x) WHERE { ?x a <class> }`: on an endpoint with daily class statistics the number then comes from the latest snapshot (if no older than two days) and the card gains a 30-day sparkline. Other endpoints run the query. |
+
+A count the endpoint cannot answer within the configured timeout shows "Count
+timed out" / "Count unavailable" with an "Open query" link, never `0`.
 
 ### `bnodeTree` {#bnodetree}
 

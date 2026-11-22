@@ -6,11 +6,13 @@ package app
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
 	"net/url"
 	"os"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -561,10 +563,27 @@ func searchHandler(c *gin.Context) {
 // metricTrendDays is the window of a metric card's sparkline.
 const metricTrendDays = 30
 
+// metricStatsMaxAge is how old the latest class-statistics snapshot may be for
+// a metric card to show it instead of running its live count. The collector
+// runs daily; two days covers a missed run without showing a stale figure when
+// collection has stopped.
+const metricStatsMaxAge = 48 * time.Hour
+
+// trendIsCurrent reports whether trend ends on a snapshot recent enough to
+// stand in for the live count.
+func trendIsCurrent(trend *classstats.Trend) bool {
+	if trend == nil {
+		return false
+	}
+	day, err := time.Parse("2006-01-02", trend.To)
+	return err == nil && time.Since(day) <= metricStatsMaxAge
+}
+
 // metricTrend is the sparkline for a metric card declaring ?class= — the class's
 // daily counts from the class-statistics snapshots — or nil when the card names
-// no class or its endpoint has no statistics. The headline number stays the live
-// count; the curve is the snapshot history behind it.
+// no class or its endpoint has no statistics. The headline number is the live
+// count unless the latest snapshot is current (see metricHandler); the curve is
+// the snapshot history behind it.
 func metricTrend(c *gin.Context, endpointURL string) *classstats.Trend {
 	class := c.Query("class")
 	ep := activeEndpoint(c)
@@ -606,24 +625,57 @@ func metricHandler(c *gin.Context) {
 	}
 
 	preprocessor := prepareQueryInputs(c)
-	result, err := preprocessor.ExecuteQuery(query, false, dataLang, "")
+	endpoint := activeEndpointURL(c)
 
-	count := "0"
-	if err == nil && len(result.Bindings) > 0 {
-		if b, ok := result.Bindings[0]["count"]; ok {
-			count = b.Value
+	// A card that names its class (?class=) on an endpoint with daily class
+	// statistics takes its number from the latest snapshot: the same count the
+	// sparkline ends on, at no query cost. A live COUNT over a large class takes
+	// tens of seconds (cube:Observation, ~14.7M on LINDAS: ~27s). Everywhere else
+	// (other triple stores, no ?class=, a resource-scoped card, a class the
+	// collector has not counted recently) the card's own query runs as before.
+	trend := metricTrend(c, endpoint)
+	var (
+		result  sparql.QueryResult
+		err     error
+		count   = "0"
+		failure = ""
+		asOf    = ""
+	)
+	if c.Query("iri") == "" && trendIsCurrent(trend) {
+		count, asOf = strconv.FormatInt(trend.Last, 10), trend.To
+	} else {
+		// Bounded by the configured SPARQL timeout and tied to the request, so a
+		// count the endpoint cannot answer ends as an "unavailable" card instead
+		// of a spinner, and a visitor leaving the page stops the query. Without
+		// the deadline the request had none at all (context.Background, no client
+		// timeout): the spinner stayed until Caddy's 65s 504, which htmx does not
+		// swap, so the card spun forever.
+		ctx, cancel := context.WithTimeout(c.Request.Context(), cfg.GetTimeout())
+		defer cancel()
+		result, err = preprocessor.ExecuteQueryWithContext(ctx, query, false, dataLang, "")
+
+		// A failed count is reported as failed, never as "0": zero is a real count.
+		if err != nil {
+			failure = "error"
+			if errors.Is(err, context.DeadlineExceeded) {
+				failure = "timeout"
+			}
+			logger.Get().Warn("metric count failed", slog.String("id", id), slog.String("reason", failure), slog.String("error", sparql.TransportErrorReason(err)))
+		} else if len(result.Bindings) > 0 {
+			if b, ok := result.Bindings[0]["count"]; ok {
+				count = b.Value
+			}
 		}
 	}
 
 	// The response carries the finalized query and endpoint alongside the count so
 	// the card's "Execute on endpoint" action can open it in YASGUI — the same data
 	// the sparqlTable partial gets from its QueryResult. A failed query still gets
-	// them (ExecuteQuery may return early with an empty result), so the action keeps
-	// working on an errored metric, mirroring sparqlTable hanging its own YASGUI
-	// action off the card rather than the rows.
-	finalQuery, endpoint := result.Query, result.Endpoint
-	if endpoint == "" {
-		endpoint = activeEndpointURL(c)
+	// them (ExecuteQuery may return early with an empty result), and so does a
+	// count taken from the statistics, which ran no query at all.
+	finalQuery := result.Query
+	if result.Endpoint != "" {
+		endpoint = result.Endpoint
 	}
 	if finalQuery == "" {
 		finalQuery = preprocessor.FinalizeQuery(query, dataLang, endpoint)
@@ -634,16 +686,27 @@ func metricHandler(c *gin.Context) {
 	// report the configured default. The rendered fragment's only language-
 	// dependent output is the count's thousands separator, which must follow the
 	// ?lang= the caller asked for — otherwise a German page shows 781,462.
-	html, renderErr := templates.RenderSparqlMetricValue(dataLang, map[string]any{
+	params := map[string]any{
 		"queryId":  id,
 		"count":    count,
+		"asOf":     asOf,
+		"failure":  failure,
 		"query":    finalQuery,
 		"endpoint": endpoint,
-		"trend":    metricTrend(c, endpoint),
-	})
+	}
+	if failure == "" {
+		params["trend"] = trend
+	}
+	html, renderErr := templates.RenderSparqlMetricValue(dataLang, params)
 	if renderErr != nil {
 		c.Header("Cache-Control", "no-store")
 		c.Header("Content-Type", "text/html")
+		if failure != "" {
+			// No fragment to carry the failure; an error status lets the card's
+			// client-side fallback (sparql-metric.js) show "unavailable".
+			c.Status(http.StatusBadGateway)
+			return
+		}
 		c.String(http.StatusOK, count)
 		return
 	}

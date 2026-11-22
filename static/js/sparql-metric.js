@@ -33,8 +33,22 @@
     var item = root.querySelector('.sparql-endpoint-' + ID);
     if (!item) return;
 
-    // Point the menu item at the YASGUI URL built from the config island.
-    // Returns whether the href is now a real link.
+    // htmx swaps nothing on an error status or a network failure, which left the
+    // spinner turning forever. A failure the server could classify arrives as a
+    // normal fragment (sparqlMetricValue); these events cover the rest: Caddy's
+    // 504, a dropped connection, an unknown id.
+    var value = root.querySelector('[data-sparql-metric-value]');
+    var fallback = root.querySelector('template[data-sparql-metric-unavailable]');
+    function showUnavailable() {
+      if (value && fallback) value.replaceChildren(fallback.content.cloneNode(true));
+    }
+    ['htmx:responseError', 'htmx:sendError', 'htmx:timeout'].forEach(function (name) {
+      root.addEventListener(name, showUnavailable);
+    });
+
+    // Point the menu item (and, on a failed count, the inline "Open query" link
+    // that arrives with the fragment) at the YASGUI URL built from the config
+    // island. Returns whether the href is now a real link.
     function syncHref() {
       var island = document.getElementById(ID + '-metric-config');
       if (!island) return false;
@@ -47,8 +61,9 @@
       }
       if (!cfg.query || !cfg.endpoint) return false;
 
-      item.href = "https://yasgui.triply.cc/#query=" + encodeURIComponent(cfg.query) +
-                  "&endpoint=" + encodeURIComponent(cfg.endpoint);
+      var href = "https://yasgui.triply.cc/#query=" + encodeURIComponent(cfg.query) +
+                 "&endpoint=" + encodeURIComponent(cfg.endpoint);
+      root.querySelectorAll('.sparql-endpoint-' + ID).forEach(function (a) { a.href = href; });
       return true;
     }
 

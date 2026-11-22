@@ -224,10 +224,10 @@
     <!-- properties card -->
     <sparql-async id="tripleCount">
       SELECT (COUNT(DISTINCT ?p) AS ?count) WHERE {
-        ?s ?p ?o .
+        ?p a rdf:Property .
       }
     </sparql-async>
-    {{ template "sparqlMetric" (dict "queryId" "tripleCount" "title" (t "card.properties" "Properties") "href" "/resource?iri=rdf:Property" "icon" "/static/img/resource/rdf/Property.svg") }}
+    {{ template "sparqlMetric" (dict "queryId" "tripleCount" "title" (t "card.declaredProperties" "Declared properties") "href" "/resource?iri=rdf:Property" "icon" "/static/img/resource/rdf/Property.svg") }}
 
     <!-- concept schemes card -->
     <sparql-async id="conceptSchemeCount">

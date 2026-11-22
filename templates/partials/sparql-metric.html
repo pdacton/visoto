@@ -11,10 +11,13 @@
     - href: URL for the title link
     - icon: (optional) path to an SVG image to display alongside the title
     - iri: (optional) resource IRI; substituted for ?? in the query
-    - class: (optional) CURIE or IRI of the class the card counts. When the
-             endpoint has daily class statistics, the count response also
-             carries a 30-day sparkline and a change badge (out-of-band into
-             the card's -trend slot). The number itself stays the live count.
+    - class: (optional) CURIE or IRI of the class the card counts. Only set
+             it when the query counts exactly the instances of that class
+             (COUNT(DISTINCT ?x) WHERE { ?x a <class> }): when the endpoint has
+             daily class statistics with a snapshot from the last two days, the
+             NUMBER comes from that snapshot instead of the query, plus a 30-day
+             sparkline and a change badge (out-of-band into the card's -trend
+             slot). On every other endpoint the query runs as usual.
 
   Two defines live here, mirroring how sparqlTable serves both an inline page
   render and an HTMX fragment render from a single partial:
@@ -81,11 +84,16 @@
           <div>
             <div class="subheader"><a href="{{ $href }}">{{ $title }}</a></div>
             <div class="h1 mb-0"
+                 data-sparql-metric-value
                  hx-get="{{ $url }}"
                  hx-trigger="load"
                  hx-swap="innerHTML">
-              <span class="spinner-border spinner-border-sm text-muted" role="status"></span>
+              <span class="spinner-border spinner-border-sm text-muted" role="status"><span class="visually-hidden">{{ t "metric.loading" "Counting…" }}</span></span>
             </div>
+            {{/* Shown by sparql-metric.js when no fragment arrives at all: a 504
+                 from Caddy, a network error, a 404 for an unknown id. A failure
+                 the server could report comes back in sparqlMetricValue instead. */}}
+            <template data-sparql-metric-unavailable><span class="vs-metric-unavailable">{{ t "metric.unavailable" "Count unavailable" }}</span></template>
           </div>
         </div>
         {{ if .class }}<div id="{{ $queryId }}-trend" class="vs-metric-trend"></div>{{ end }}
@@ -107,7 +115,12 @@
      Written with toJSON (not toJSONRaw): a <template> re-encodes entities when
      read back via innerHTML, and toJSON escapes < > & to backslash-u sequences
      so the angle-bracketed IRIs in the query survive the round trip intact. */}}
-{{ define "sparqlMetricValue" }}{{ formatNum .count }}
+{{ define "sparqlMetricValue" }}
+{{- if .failure }}<span class="vs-metric-unavailable">
+  {{- if eq .failure "timeout" }}{{ t "metric.timedOut" "Count timed out" }}{{ else }}{{ t "metric.unavailable" "Count unavailable" }}{{ end -}}
+</span> <a class="vs-metric-open sparql-endpoint-{{ .queryId }}" href="#" target="_blank" rel="noopener">{{ t "metric.openQuery" "Open query" }}</a>
+{{- else if .asOf }}<span title="{{ t "metric.fromStats" "Daily class statistics" }}, {{ .asOf }}">{{ formatNum .count }}</span>
+{{- else }}{{ formatNum .count }}{{ end }}
 {{- with .trend }}{{ with .PctText }}<span class="vs-metric-change {{ if eq $.trend.Dir 1 }}text-green{{ else if eq $.trend.Dir -1 }}text-red{{ else }}text-secondary{{ end }}">{{ . }} {{ if eq $.trend.Dir 1 }}↑{{ else if eq $.trend.Dir -1 }}↓{{ else }}—{{ end }}</span>{{ end }}{{ end -}}
 <template id="{{ .queryId }}-metric-config">{{ toJSON (dict
   "id"       .queryId
