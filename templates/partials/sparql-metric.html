@@ -11,6 +11,9 @@
     - href: URL for the title link
     - icon: (optional) path to an SVG image to display alongside the title
     - iri: (optional) resource IRI; substituted for ?? in the query
+    - caption: (optional) one line under the count, in plain words, built with
+               tHTML; it may carry a second live count via inlineMetric:
+               (tHTML "key" "in {{.N}} code lists" (dict "N" (inlineMetric "id")))
     - class: (optional) CURIE or IRI of the class the card counts. Only set
              it when the query counts exactly the instances of that class
              (COUNT(DISTINCT ?x) WHERE { ?x a <class> }): when the endpoint has
@@ -77,7 +80,7 @@
         </div>
         <div class="d-flex align-items-start">
           {{ if $icon }}
-          <div class="me-3">
+          <div class="me-3 flex-shrink-0">
             <img src="{{ $icon }}" alt="{{ $title }}" width="40" height="40">
           </div>
           {{ end }}
@@ -96,6 +99,7 @@
             <template data-sparql-metric-unavailable><span class="vs-metric-unavailable">{{ t "metric.unavailable" "Count unavailable" }}</span></template>
           </div>
         </div>
+        {{ with .caption }}<p class="vs-metric-caption text-secondary mb-0">{{ . }}</p>{{ end }}
         {{ if .class }}<div id="{{ $queryId }}-trend" class="vs-metric-trend"></div>{{ end }}
       </div>
     </div>

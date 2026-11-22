@@ -207,8 +207,12 @@
   {{ end }}
 
 
-  {{/* The generic rows below mean little on dblp, which has no SKOS or DCAT data. */}}
-  {{ if ne .EndpointTag "dblp" }}
+  {{/* The generic rows below mean little on dblp, which has no SKOS or DCAT data.
+       LINDAS has its own four headline figures (end of this template); the
+       <sparql-async> queries here stay declared for every endpoint, since
+       its cards and captions reuse conceptCount, conceptSchemeCount,
+       dcatDatasetCount and dcatDistributionCount. */}}
+  {{ if and (ne .EndpointTag "dblp") (ne .EndpointTag "lindas") }}
   <div id="stats-cards" class="row row-deck row-cards mb-3">
 
     <!-- classes card -->
@@ -314,37 +318,7 @@
     </div>
   {{ end }}
 
-  {{ if eq .EndpointTag "lindas" }}
-    <div class="row row-deck row-cards mb-3">
-
-      <!-- terminology collections card -->
-      <sparql-async id="terminologyCollectionCount">
-        SELECT (COUNT(DISTINCT ?collection) AS ?count) WHERE {
-          ?collection a schch:TerminologyCollection .
-        }
-      </sparql-async>
-      {{ template "sparqlMetric" (dict "queryId" "terminologyCollectionCount" "class" "schch:TerminologyCollection" "title" (t "card.terminologyCollections" "Terminology Collections") "href" "/resource?iri=schch:TerminologyCollection" "icon" "/static/img/resource/schch/TerminologyCollection.svg") }}
-
-      <!-- defined term sets card -->
-      <sparql-async id="termSetCountLindas">
-        SELECT (COUNT(DISTINCT ?termSet) AS ?count) WHERE {
-          ?termSet a schema:DefinedTermSet .
-        }
-      </sparql-async>
-      {{ template "sparqlMetric" (dict "queryId" "termSetCountLindas" "class" "schema:DefinedTermSet" "title" (t "card.definedTermSets" "Defined Term Sets") "href" "/resource?iri=schema:DefinedTermSet" "icon" "/static/img/resource/schema/DefinedTermSet.fallback.svg") }}
-
-      <!-- defined terms card -->
-      <sparql-async id="termCountLindas">
-        SELECT (COUNT(DISTINCT ?term) AS ?count) WHERE {
-          ?term a schema:DefinedTerm .
-        }
-      </sparql-async>
-      {{ template "sparqlMetric" (dict "queryId" "termCountLindas" "class" "schema:DefinedTerm" "title" (t "card.definedTerms" "Defined Terms") "href" "/resource?iri=schema:DefinedTerm" "icon" "/static/img/resource/schema/DefinedTerm.fallback.svg") }}
-
-    </div>
-  {{ end }}
-
-  {{ if ne .EndpointTag "dblp" }}
+  {{ if and (ne .EndpointTag "dblp") (ne .EndpointTag "lindas") }}
   <div id="dcat-cards" class="row row-deck row-cards mb-3">
 
     <!-- dcat catalogs card -->
@@ -353,9 +327,7 @@
         ?catalog a dcat:Catalog .
       }
     </sparql-async>
-    {{ if ne .EndpointTag "lindas" }}
     {{ template "sparqlMetric" (dict "queryId" "dcatCatalogCount" "class" "dcat:Catalog" "title" (t "card.catalogs" "Catalogs") "href" "/resource?iri=dcat:Catalog" "icon" "/static/img/resource/dcat/Catalog.svg") }}
-    {{ end }}
 
     <!-- dcat datasets card -->
     <sparql-async id="dcatDatasetCount">
@@ -379,49 +351,47 @@
         ?service a dcat:DataService .
       }
     </sparql-async>
-    {{ if ne .EndpointTag "lindas" }}
     {{ template "sparqlMetric" (dict "queryId" "dcatDataServiceCount" "class" "dcat:DataService" "title" (t "card.dataServices" "Data Services") "href" "/resource?iri=dcat:DataService" "icon" "/static/img/resource/dcat/DataService.svg") }}
-    {{ end }}
 
   </div>
   {{ end }}
 
   {{ if eq .EndpointTag "lindas" }}
-    <div class="row row-deck row-cards mb-3">
+    {{/* Four headline figures for the two audiences: datasets and statistics for
+         the public, scale for practitioners. Each caption folds in one related
+         count instead of giving it a card of its own; everything else is one
+         click away in the class list. */}}
+    <div id="lindas-key-figures" class="row row-deck row-cards mb-2">
 
-      <!-- cubes card -->
+      {{ template "sparqlMetric" (dict "queryId" "dcatDatasetCount" "class" "dcat:Dataset" "title" (t "card.datasets" "Datasets") "href" "/resource?iri=dcat:Dataset" "icon" "/static/img/resource/dcat/Dataset.svg"
+           "caption" (tHTML "page.home.datasetsCaption" "with {{.N}} downloads and access points" (dict "N" (inlineMetric "dcatDistributionCount")))) }}
+
       <sparql-async id="cubeCountLindas">
         SELECT (COUNT(DISTINCT ?cube) AS ?count) WHERE {
           ?cube a cube:Cube .
         }
       </sparql-async>
-      {{ template "sparqlMetric" (dict "queryId" "cubeCountLindas" "class" "cube:Cube" "title" (t "card.cubes" "Cubes") "href" "/resource?iri=cube:Cube" "icon" "/static/img/resource/cube/Cube.svg") }}
-
-      <!-- observation sets card -->
-      <sparql-async id="observationSetCountLindas">
-        SELECT (COUNT(DISTINCT ?set) AS ?count) WHERE {
-          ?set a cube:ObservationSet .
-        }
-      </sparql-async>
-      {{ template "sparqlMetric" (dict "queryId" "observationSetCountLindas" "class" "cube:ObservationSet" "title" (t "card.observationSets" "Observation Sets") "href" "/resource?iri=cube:ObservationSet" "icon" "/static/img/resource/cube/ObservationSet.svg") }}
-
-      <!-- observations card -->
-      <sparql-async id="observationCount">
-        SELECT (COUNT(DISTINCT ?obs) AS ?count) WHERE {
-          ?obs a cube:Observation .
-        }
-      </sparql-async>
-      {{ template "sparqlMetric" (dict "queryId" "observationCount" "class" "cube:Observation" "title" (t "card.observations" "Observations") "href" "/resource?iri=cube:Observation" "icon" "/static/img/resource/Observation.svg") }}
-
-      <!-- shared dimensions card -->
       <sparql-async id="sharedDimensionCount">
         SELECT (COUNT(DISTINCT ?dim) AS ?count) WHERE {
           ?dim a meta:SharedDimension .
         }
       </sparql-async>
-      {{ template "sparqlMetric" (dict "queryId" "sharedDimensionCount" "class" "meta:SharedDimension" "title" (t "card.sharedDimensions" "Shared Dimensions") "href" "/resource?iri=meta:SharedDimension" "icon" "/static/img/resource/cube/SharedDimension.svg") }}
+      {{ template "sparqlMetric" (dict "queryId" "cubeCountLindas" "class" "cube:Cube" "title" (t "card.cubes" "Cubes") "href" "/resource?iri=cube:Cube" "icon" "/static/img/resource/cube/Cube.svg"
+           "caption" (tHTML "page.home.cubesCaption" "statistical tables, sharing {{.N}} common dimensions" (dict "N" (inlineMetric "sharedDimensionCount")))) }}
+
+      <sparql-async id="observationCount">
+        SELECT (COUNT(DISTINCT ?obs) AS ?count) WHERE {
+          ?obs a cube:Observation .
+        }
+      </sparql-async>
+      {{ template "sparqlMetric" (dict "queryId" "observationCount" "class" "cube:Observation" "title" (t "card.observations" "Observations") "href" "/resource?iri=cube:Observation" "icon" "/static/img/resource/Observation.svg"
+           "caption" (tHTML "page.home.observationsCaption" "data points across all cubes")) }}
+
+      {{ template "sparqlMetric" (dict "queryId" "conceptCount" "class" "skos:Concept" "title" (t "card.concepts" "Concepts") "href" "/resource?iri=skos:Concept" "icon" "/static/img/resource/skos/Concept.svg"
+           "caption" (tHTML "page.home.conceptsCaption" "codes and terms in {{.N}} code lists" (dict "N" (inlineMetric "conceptSchemeCount")))) }}
 
     </div>
+    <p class="mb-3"><a href="/classes.html">{{ t "page.home.allClasses" "All classes and their counts" }}<i data-lucide="arrow-right" class="ms-1" style="width:1em;height:1em;vertical-align:-.125em;"></i></a></p>
   {{ end }}
   
 {{ end }}

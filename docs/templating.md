@@ -868,6 +868,8 @@ Async metric card, loaded via HTMX after the page renders. Pairs with `<sparql-a
 | `iri` | Optional resource IRI, substituted for `??` in the query. |
 | `class` | Optional CURIE/IRI of the class the query counts. Set it only when the query is exactly `COUNT(DISTINCT ?x) WHERE { ?x a <class> }`: on an endpoint with daily class statistics the number then comes from the latest snapshot (if no older than two days) and the card gains a 30-day sparkline. Other endpoints run the query. |
 
+| `caption` | Optional plain-language line under the count, built with `tHTML`. A second live count goes inside it with `inlineMetric "<sparql-async id>"`, passed as data so each translation places it: `"caption" (tHTML "page.home.conceptsCaption" "codes and terms in {{.N}} code lists" (dict "N" (inlineMetric "conceptSchemeCount")))`. |
+
 A count the endpoint cannot answer within the configured timeout shows "Count
 timed out" / "Count unavailable" with an "Open query" link, never `0`.
 

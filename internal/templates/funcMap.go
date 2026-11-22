@@ -40,6 +40,18 @@ var funcMap = template.FuncMap{
 	"concatSeparators": sparql.ConcatSeparators, // GROUP_CONCAT columns the table may split per value
 	"contains":         strings.Contains,        // {{ if contains .SearchProvider "graphdb" }}
 	"feedbackURL":      func() string { return feedbackURL },
+	"inlineMetric":     inlineMetric, // {{ tHTML "k" "with {{.N}} rows" (dict "N" (inlineMetric "rowCount")) }}
+}
+
+// inlineMetric is a live count that sits inside a sentence: an htmx span that
+// loads /api/metric/<queryID> (a <sparql-async> id of the same template set).
+// It returns markup so it can be passed as data to tHTML, which lets each
+// translation place the number where its word order needs it.
+func inlineMetric(queryID string) template.HTML {
+	id := template.HTMLEscapeString(queryID)
+	return template.HTML(`<span class="vs-metric-inline" hx-get="/api/metric/` + id +
+		`" hx-trigger="load" hx-swap="innerHTML">` +
+		`<span class="spinner-border spinner-border-sm text-muted" aria-hidden="true"></span></span>`)
 }
 
 // feedbackURL is the topbar feedback button's GitHub new-issue URL; "" hides

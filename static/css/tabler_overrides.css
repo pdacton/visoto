@@ -754,13 +754,21 @@ body.resizing {
    badge beside the count, both delivered with the /api/metric response. */
 .vs-metric-change { font-size: .875rem; font-weight: var(--tblr-font-weight-medium); margin-left: .5rem; white-space: nowrap; }
 .vs-metric-trend:empty { display: none; }
-/* A count that could not be computed: body-size text in the h1 value slot, so
-   it reads as a status, not as a figure. */
-.vs-metric-unavailable { display: block; font-size: .875rem; line-height: 1.5; font-weight: var(--tblr-font-weight-normal); color: var(--tblr-secondary); }
+/* A count that could not be computed. In a metric card it stacks under the
+   title at body size, so it reads as a status, not as a figure; inside a
+   sentence (plazi, politics, inlineMetric captions) it stays inline, and the
+   "Open query" link, which only the card's script fills in, is hidden. */
+.vs-metric-unavailable { font-size: .875rem; font-weight: var(--tblr-font-weight-normal); color: var(--tblr-secondary); }
+.vs-metric-open { display: none; }
+[data-sparql-metric-value] .vs-metric-unavailable { display: block; line-height: 1.5; }
 /* a.-qualified to outrank Tabler's ".h1 a { color: inherit }"; a block of its
    own so it does not sit in the h1's 32px line box. */
-a.vs-metric-open { display: block; width: fit-content; font-size: .875rem; line-height: 1.5; font-weight: var(--tblr-font-weight-medium); color: var(--tblr-link-color); white-space: nowrap; }
-a.vs-metric-open:hover { text-decoration: underline; }
+[data-sparql-metric-value] a.vs-metric-open { display: block; width: fit-content; font-size: .875rem; line-height: 1.5; font-weight: var(--tblr-font-weight-medium); color: var(--tblr-link-color); white-space: nowrap; }
+[data-sparql-metric-value] a.vs-metric-open:hover { text-decoration: underline; }
+/* Plain-language line under a card's count; a count inside it reads as part of
+   the sentence, not as a second headline. */
+.vs-metric-caption { font-size: .875rem; margin-top: .25rem; }
+.vs-metric-inline { font-weight: var(--tblr-font-weight-medium); color: var(--tblr-body-color); font-variant-numeric: tabular-nums; }
 .vs-metric-trend { margin-top: .75rem; }
 .vs-metric-trend svg { display: block; width: 100%; height: 2.5rem; overflow: visible; }
 .vs-metric-trend .vs-trend-line { fill: none; stroke: var(--tblr-primary); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
