@@ -2,6 +2,7 @@ package mcp
 
 import (
 	"context"
+	"encoding/base64"
 	"net/http"
 
 	goMcp "github.com/mark3labs/mcp-go/mcp"
@@ -25,7 +26,10 @@ Linking: tool results include visoto_link / <variable>_visoto_link URLs pointing
 // classStats may be nil (no daily class statistics). authz returns the
 // authorizer in force — a getter, because a plugin installs its own after the
 // server is built; every tool that touches a store asks it (see guarded).
-func NewServer(cfg *config.Config, preprocessor *sparql.Preprocessor, classStats *classstats.Collector, authz func() access.Authorizer) http.Handler {
+//
+// iconPNG, when non-empty, is announced as the server icon (MCP 2025-11-25
+// serverInfo.icons) so clients can show it next to the connector.
+func NewServer(cfg *config.Config, preprocessor *sparql.Preprocessor, classStats *classstats.Collector, authz func() access.Authorizer, iconPNG []byte) http.Handler {
 	tc := &toolContext{
 		preprocessor: preprocessor,
 		cfg:          cfg,
@@ -39,6 +43,13 @@ func NewServer(cfg *config.Config, preprocessor *sparql.Preprocessor, classStats
 		server.WithToolCapabilities(false),
 		server.WithInstructions(serverInstructions),
 	)
+	if len(iconPNG) > 0 {
+		server.WithIcons(goMcp.Icon{
+			Src:      "data:image/png;base64," + base64.StdEncoding.EncodeToString(iconPNG),
+			MIMEType: "image/png",
+			Sizes:    []string{"64x64"},
+		})(mcpServer)
+	}
 
 	// list_endpoints — no parameters
 	mcpServer.AddTool(

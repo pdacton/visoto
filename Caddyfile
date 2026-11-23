@@ -258,7 +258,7 @@ visoto.hutzli.org {
             # trailing requests — visibly, the icons silently failed to render. Excluding
             # /static/* keeps the limiter focused on SPARQL/API abuse.
             match {
-                not path /static/* /favicon.ico /robots.txt /api/sparql
+                not path /static/* /favicon.ico /apple-touch-icon.png /robots.txt /api/sparql
             }
             key {remote_host}
             events 100
@@ -281,7 +281,7 @@ visoto.hutzli.org {
     reverse_proxy visoto:8060
 
     @static {
-        path /static/* /favicon.ico /robots.txt
+        path /static/* /favicon.ico /apple-touch-icon.png /robots.txt
     }
     header @static Cache-Control "public, max-age=86400"
 

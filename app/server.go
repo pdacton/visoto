@@ -1027,7 +1027,10 @@ func buildRoutes(router *gin.Engine, d routeDeps, plugins []Plugin) (*routeTable
 		}
 	}
 
-	t.staticFile("/favicon.ico", staticDir+"/img/favicon.svg")
+	// Raster icons at the root: link previews and claude.ai's connector list
+	// fetch these, and they do not render the gradient SVG logo.
+	t.staticFile("/favicon.ico", staticDir+"/img/favicon.png")
+	t.staticFile("/apple-touch-icon.png", staticDir+"/img/apple-touch-icon.png")
 	t.staticFile("/robots.txt", staticDir+"/robots.txt")
 	t.static("/static", staticDir)
 	// Endpoint resolution per route class: routes cached by the shared Caddy/Souin
@@ -1233,7 +1236,13 @@ func Main(plugins ...Plugin) {
 		EndpointPrefixes: cfg.Application.EndpointPrefixesMap(),
 		LabelLanguages:   cfg.Application.LanguageCodes(),
 	})
-	mcpHandler := mcpserver.NewServer(cfg, mcpPreprocessor, classStats, func() access.Authorizer { return authz })
+	// The server icon travels in the initialize response as a data URI, so it
+	// needs no public base URL. A missing file only costs the icon.
+	mcpIcon, err := os.ReadFile(staticDir + "/img/favicon.png")
+	if err != nil {
+		logger.Get().Warn("MCP server icon not loaded", slog.Any("error", err))
+	}
+	mcpHandler := mcpserver.NewServer(cfg, mcpPreprocessor, classStats, func() access.Authorizer { return authz }, mcpIcon)
 
 	// Create router
 	router := gin.Default()

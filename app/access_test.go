@@ -70,7 +70,7 @@ func routedServer(t *testing.T, plugins ...Plugin) (*gin.Engine, *routeTable) {
 	router := gin.New()
 	router.Use(resolveLang(), etagMiddleware())
 	deps := routeDeps{
-		mcp:     mcpserver.NewServer(cfg, sparql.New(sparql.QueryInput{EndpointURL: cfg.Application.SparqlEndpoint}), nil, func() access.Authorizer { return authz }),
+		mcp:     mcpserver.NewServer(cfg, sparql.New(sparql.QueryInput{EndpointURL: cfg.Application.SparqlEndpoint}), nil, func() access.Authorizer { return authz }, nil),
 		layouts: graphlayout.NewAPI(nil, &cfg.Application, logger.Get()),
 	}
 	table, err := buildRoutes(router, deps, plugins)
