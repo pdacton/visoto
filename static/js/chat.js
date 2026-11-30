@@ -378,23 +378,9 @@
     }
   }
 
+  // Untrusted model output → safe HTML (static/js/chat-markdown.js, AG-46).
   function parseMarkdown(text) {
-    // Simple markdown parsing for bold, italic, and links
-    let html = escapeHtml(text);
-
-    // Convert markdown links [text](url) to HTML
-    html = html.replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2">$1</a>');
-
-    // Bold **text**
-    html = html.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
-
-    // Italic *text*
-    html = html.replace(/\*([^*]+)\*/g, '<em>$1</em>');
-
-    // Line breaks
-    html = html.replace(/\n/g, '<br>');
-
-    return html;
+    return window.VisotoChatMarkdown.render(text, window.location.origin);
   }
 
   function escapeHtml(text) {
