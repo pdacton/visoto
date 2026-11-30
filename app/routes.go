@@ -102,8 +102,11 @@ func withGuard(action access.Action, handlers []gin.HandlerFunc) []gin.HandlerFu
 const accessKey = "access"
 
 // authCheckKey marks a request replayed by authCheckHandler: the guard answers
-// it and the handler never runs.
+// it and the handler never runs. Its value records whether the guard refused
+// the request, so the handler can tell a refusal from any other status.
 type authCheckKey struct{}
+
+type authCheckResult struct{ denied bool }
 
 // guard authorizes the request before its handler runs. Public routes are not
 // asked about, only recorded.
@@ -112,11 +115,12 @@ func guard(action access.Action) gin.HandlerFunc {
 		req := access.Request{Action: action, Store: requestStore(c), IRI: c.Query("iri")}
 		c.Set(accessKey, req)
 		allowed := action == access.Public || authz.Authorize(c.Request.Context(), req)
-		if c.Request.Context().Value(authCheckKey{}) != nil {
+		if res, ok := c.Request.Context().Value(authCheckKey{}).(*authCheckResult); ok {
 			if allowed {
 				c.AbortWithStatus(http.StatusNoContent)
 			} else {
-				c.AbortWithStatus(http.StatusForbidden)
+				res.denied = true
+				deny(c, req)
 			}
 			return
 		}
@@ -228,8 +232,10 @@ const authCheckPath = "/_auth/check"
 // X-Forwarded-Method and X-Forwarded-Uri, with this request's own headers and
 // cookies — would be allowed. It replays it through the router in check-only
 // mode, so the answer comes from exactly the resolvers and guard the real
-// request would meet, without running its handler: 204 allowed, 403 refused.
-// A path no route matches is allowed; the real request then 404s.
+// request would meet, without running its handler: 204 allowed; refused, the
+// refusal the real request would get (the Denier's redirect, else 403), which
+// Caddy copies to the browser. A path no route matches is allowed; the real
+// request then 404s.
 func authCheckHandler(router *gin.Engine) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		method := c.GetHeader("X-Forwarded-Method")
@@ -241,7 +247,8 @@ func authCheckHandler(router *gin.Engine) gin.HandlerFunc {
 			c.Status(http.StatusBadRequest)
 			return
 		}
-		ctx := context.WithValue(c.Request.Context(), authCheckKey{}, true)
+		res := &authCheckResult{}
+		ctx := context.WithValue(c.Request.Context(), authCheckKey{}, res)
 		replay, err := http.NewRequestWithContext(ctx, method, uri, nil)
 		if err != nil {
 			c.Status(http.StatusBadRequest)
@@ -254,10 +261,14 @@ func authCheckHandler(router *gin.Engine) gin.HandlerFunc {
 
 		rec := httptest.NewRecorder()
 		router.ServeHTTP(rec, replay)
-		if rec.Code == http.StatusForbidden {
-			c.Status(http.StatusForbidden)
+		if !res.denied {
+			c.Status(http.StatusNoContent)
 			return
 		}
-		c.Status(http.StatusNoContent)
+		for k, v := range rec.Header() {
+			c.Writer.Header()[k] = v
+		}
+		c.Status(rec.Code)
+		_, _ = c.Writer.Write(rec.Body.Bytes())
 	}
 }
