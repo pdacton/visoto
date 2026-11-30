@@ -373,6 +373,31 @@ url   = "https://raw.githubusercontent.com/w3c/rdf-schema/main/ns/rdf-xsd.ttl"
 graph = "urn:ontology:w3/xsd"
 namespace = "http://www.w3.org/2001/XMLSchema#"
 
+# Chat models (docs/configuration.md#ai). Without an [ai] section,
+# gemini_api_key above becomes the one default model. Example:
+#
+# [ai.providers.gemini]
+# adapter = "gemini"
+# key     = "${GEMINI_API_KEY}"
+#
+# [ai.providers.anthropic]
+# adapter = "anthropic"
+# byo     = true            # users may bring their own key (commercial edition)
+#
+# [[ai.models]]
+# id        = "gemini-flash"
+# provider  = "gemini"
+# api_model = "gemini-3.1-flash-lite-preview"
+# label     = "Gemini Flash — fast"
+# instance  = true
+# default   = true
+#
+# [[ai.models]]
+# id        = "claude-haiku"
+# provider  = "anthropic"
+# api_model = "claude-haiku-5-5"
+# label     = "Claude Haiku — fast, cheap"
+
 # MCP server settings
 # Note: port is unused when MCP is embedded in the main server (default).
 [mcp]

@@ -38,6 +38,7 @@ type Config struct {
 	RDF         RDFConfig         `toml:"rdf"`
 	Logging     LoggingConfig     `toml:"logging"`
 	MCP         MCPConfig         `toml:"mcp"`
+	AI          AIConfig          `toml:"ai"`
 	Ontologies  []OntologyEntry   `toml:"ontologies"`
 }
 
@@ -417,6 +418,13 @@ func Load(configPath string) (*Config, error) {
 	}
 	if err := cfg.Application.validateClassStatsFrom(); err != nil {
 		return cfg, fmt.Errorf("invalid endpoint config in %s: %w", configPath, err)
+	}
+
+	// The chat's models (AG-1, AG-4): a config without [ai] keeps today's
+	// Gemini setup; a broken model list fails startup.
+	cfg.AI.applyLegacy(cfg.Application.GeminiAPIKey)
+	if err := cfg.AI.validate(); err != nil {
+		return cfg, fmt.Errorf("invalid ai config in %s: %w", configPath, err)
 	}
 
 	switch cfg.Application.GraphLayouts.Mode {

@@ -72,26 +72,22 @@ type geminiTool struct {
 }
 
 type geminiFunctionDecl struct {
-	Name        string             `json:"name"`
-	Description string             `json:"description"`
-	Parameters  geminiSchemaObject `json:"parameters"`
-}
-
-type geminiSchemaObject struct {
-	Type       string                      `json:"type"`
-	Properties map[string]geminiSchemaProp `json:"properties,omitempty"`
-	Required   []string                    `json:"required,omitempty"`
-}
-
-type geminiSchemaProp struct {
-	Type        string `json:"type"`
-	Description string `json:"description,omitempty"`
+	Name        string         `json:"name"`
+	Description string         `json:"description"`
+	Parameters  map[string]any `json:"parameters"` // JSON Schema (OpenAPI subset)
 }
 
 type geminiResponse struct {
-	Candidates []geminiCandidate `json:"candidates"`
+	Candidates    []geminiCandidate   `json:"candidates"`
+	UsageMetadata geminiUsageMetadata `json:"usageMetadata"`
 }
 
 type geminiCandidate struct {
 	Content geminiContent `json:"content"`
+}
+
+type geminiUsageMetadata struct {
+	PromptTokenCount     int `json:"promptTokenCount"`
+	CandidatesTokenCount int `json:"candidatesTokenCount"`
+	ThoughtsTokenCount   int `json:"thoughtsTokenCount"`
 }

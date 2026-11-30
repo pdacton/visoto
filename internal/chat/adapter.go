@@ -1,0 +1,154 @@
+package chat
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"unicode/utf8"
+
+	"github.com/pdacton/visoto/internal/config"
+	"github.com/pdacton/visoto/internal/logger"
+)
+
+// An adapter speaks one provider wire format (architecture §3): "anthropic"
+// (Messages API) and "gemini" (native API) today, the OpenAI-compatible one
+// next. The tool loop, the prompt and the post-processing are shared; an
+// adapter only turns one model call into a turn.
+
+// adapter starts a conversation: one in-flight prompt on one model.
+type adapter interface {
+	start(p startParams) conversation
+}
+
+// startParams is everything a conversation needs from the request.
+type startParams struct {
+	baseURL string // provider API root; "" = the adapter's public default
+	model   string // the provider's model name (config api_model)
+	key     string // the key that pays: the instance's or the caller's
+	system  string
+	history []Message
+	prompt  string
+	tools   []toolDecl // nil when the model is configured with tools = false
+}
+
+// conversation keeps the provider-specific message list, so a model turn goes
+// back exactly as it came (Anthropic thinking blocks, Gemini thought
+// signatures).
+type conversation interface {
+	turn(ctx context.Context) (turn, error)
+	addResults(results []toolResult)
+}
+
+// turn is one model call's outcome.
+type turn struct {
+	text      string
+	toolCalls []toolCall
+	usage     usage
+}
+
+type toolCall struct {
+	id   string // provider call id ("" for Gemini, which matches by name)
+	name string
+	args map[string]any
+}
+
+type toolResult struct {
+	call    toolCall
+	content string
+	isError bool
+}
+
+// usage is token counts as the provider reports them (AG-31).
+type usage struct {
+	input, output int
+}
+
+func (u *usage) add(o usage) { u.input += o.input; u.output += o.output }
+
+// adapters by config adapter name.
+var adapters = map[string]adapter{
+	config.AdapterAnthropic: anthropicAdapter{},
+	config.AdapterGemini:    geminiAdapter{},
+}
+
+// Error is a provider failure in one of a few codes every adapter maps its
+// errors onto (AG-22), so the handler can answer without knowing the
+// provider.
+type Error struct {
+	Code       string
+	Detail     string // for the log; never shown to the user
+	RetryAfter string // CodeRateLimited: the provider's hint, e.g. "2s"; may be ""
+}
+
+const (
+	CodeInvalidKey    = "invalid_key"     // the provider rejected the key
+	CodeNoModelAccess = "no_model_access" // the key cannot use this model, or it does not exist
+	CodeSpendingLimit = "spending_limit"  // the account's credit or spending limit is used up
+	CodeRateLimited   = "rate_limited"    // too many requests; RetryAfter may say when
+	CodeRefused       = "refused"         // the model declined to answer
+	CodeProvider      = "provider_error"  // anything else
+)
+
+func (e *Error) Error() string { return "ai provider: " + e.Code + ": " + e.Detail }
+
+func providerError(code, format string, a ...any) error {
+	return &Error{Code: code, Detail: fmt.Sprintf(format, a...)}
+}
+
+// errorCode is err's code, CodeProvider for an error that has none.
+func errorCode(err error) string {
+	var e *Error
+	if errors.As(err, &e) {
+		return e.Code
+	}
+	return CodeProvider
+}
+
+// maxToolResult caps one tool result so it fits every configured model's
+// context window (AG-29).
+const maxToolResult = 32 << 10
+
+// capToolResult truncates s to maxToolResult bytes on a rune boundary and
+// says so, so the model knows the result is partial.
+func capToolResult(s string) string {
+	if len(s) <= maxToolResult {
+		return s
+	}
+	cut := maxToolResult
+	for cut > 0 && !utf8.RuneStart(s[cut]) {
+		cut--
+	}
+	return s[:cut] + fmt.Sprintf("\n[truncated: the tool returned %d bytes, only the first %d are shown — narrow the query]", len(s), cut)
+}
+
+// toolRunner executes one tool call; the loop never sees how.
+type toolRunner func(ctx context.Context, name string, args map[string]any) (content string, isError bool)
+
+// runLoop drives conv until the model answers in text or the iteration cap
+// is reached, executing the tool calls of every turn in between.
+func runLoop(ctx context.Context, conv conversation, run toolRunner) (string, usage, error) {
+	log := logger.Get()
+	var total usage
+	for i := range maxAgenticIterations {
+		t, err := conv.turn(ctx)
+		if err != nil {
+			return "", total, err
+		}
+		total.add(t.usage)
+		if len(t.toolCalls) == 0 {
+			if t.text == "" {
+				return "", total, providerError(CodeProvider, "empty response after %d iteration(s)", i+1)
+			}
+			return transformIRIsToLinks(convertHTMLLinksToMarkdown(t.text)), total, nil
+		}
+		results := make([]toolResult, 0, len(t.toolCalls))
+		for _, call := range t.toolCalls {
+			log.Debug("calling MCP tool", slog.String("tool", call.name), slog.Int("iteration", i+1))
+			content, isError := run(ctx, call.name, call.args)
+			results = append(results, toolResult{call: call, content: capToolResult(content), isError: isError})
+		}
+		conv.addResults(results)
+	}
+	return "", total, providerError(CodeProvider, "no final response within %d iterations", maxAgenticIterations)
+}

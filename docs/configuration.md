@@ -38,7 +38,7 @@ cp visoto.config.example visoto.config
 | `port` | integer | `8080` | HTTP port to listen on. The example config uses `8060` — set this explicitly, as the code default differs. |
 | `sparqlEndpoint` | string | — | Fallback SPARQL endpoint URL. Used when no named endpoints are configured or when the selected named endpoint cannot be resolved. |
 | `timeout` | integer | `30` | Per-query timeout in seconds for all SPARQL requests. |
-| `gemini_api_key` | string | — | Google Gemini API key. Required only for the AI chat feature at `/api/chat`. The rest of the app works without it. Get a key at [aistudio.google.com](https://aistudio.google.com/app/apikey). |
+| `gemini_api_key` | string | — | Google Gemini API key for the AI chat at `/api/chat`, used **only when there is no [`[ai]`](#ai) section**: it then becomes one Gemini provider and one default model. The rest of the app works without it. Get a key at [aistudio.google.com](https://aistudio.google.com/app/apikey). |
 | `allow_private_upload_urls` | boolean | `false` | Allows the URL mode of `/api/upload` to fetch from loopback, private and link-local hosts. Off by default as an SSRF guard — enable only in a local test environment where you need to upload from e.g. `http://localhost`. |
 | `max_upload_mb` | integer | `200` | Largest body `/api/upload` accepts, in MiB — the uploaded file or the fetched URL. Larger uploads are rejected with 413, never stored truncated. |
 | `metrics_token` | string | — | Bearer token that guards `GET /metrics` (Prometheus text format, e.g. for a Grafana Cloud scrape job — see `docs/deployment.md`). Without it `/metrics` answers 404. Keep the value in `.env` and reference it as `"${VISOTO_METRICS_TOKEN}"`. |
@@ -384,6 +384,77 @@ namespace = "http://www.w3.org/2004/02/skos/core#"
 
 Writing to a graph requires the active endpoint to have `access_token` or
 `username`/`password` configured.
+
+---
+
+## `[ai]` — Chat models {#ai}
+
+The models the chat assistant offers and the AI providers they run on. Only a
+model's `id` reaches the browser; `api_model`, URLs and keys stay on the
+server. Without an `[ai]` section the chat works as before: `gemini_api_key`
+becomes the default Gemini model, and a user's own Anthropic key (commercial
+edition) runs Claude Opus.
+
+### `[ai.providers.<name>]`
+
+| Field | Type | Default | Description |
+|---|---|---|---|
+| `adapter` | string | — | Wire format: `anthropic` (Messages API), `openai` (OpenAI-compatible Chat Completions — OpenAI, Mistral, Infomaniak, self-hosted vLLM, …) or `gemini` (Gemini's native API). |
+| `base_url` | string | provider's API | API root, e.g. `https://api.openai.com/v1`. **Required** for `openai`. |
+| `key` | string | — | Instance key, usually `"${ENV_VAR}"`. Needed only if an `instance` model uses this provider. Never serialized. |
+| `byo` | bool | `false` | Users may store their own key for this provider (commercial edition; ignored by the open-source build). |
+
+`<name>` is lowercase letters, digits and dashes.
+
+### `[[ai.models]]`
+
+| Field | Type | Default | Description |
+|---|---|---|---|
+| `id` | string | — | Stable slug, the only identifier the browser sees. |
+| `provider` | string | — | A `<name>` from `[ai.providers]`. |
+| `api_model` | string | — | The provider's model name, e.g. `claude-haiku-5-5`. |
+| `label` | string | `id` | Shown in the model picker; may carry a hint ("Claude Haiku — fast, cheap"). |
+| `instance` | bool | `false` | The instance key may pay for this model. |
+| `premium` | bool | `false` | Instance use needs the premium plan (commercial edition). |
+| `default` | bool | `false` | The instance default: exactly one as soon as any model is `instance`, and it must be `instance` and not `premium`. Without instance models the chat only runs on users' own keys. |
+| `tools` | bool | `true` | Whether the model gets the Visoto MCP tools. Set `false` for a model that handles tool calls badly. |
+
+Startup fails on an unknown adapter or provider, a duplicate `id`, a missing
+or invalid default, an `instance` model whose provider has no `key`, or a model
+nobody could use (not `instance` and its provider not `byo`).
+
+```toml
+[ai.providers.gemini]
+adapter = "gemini"
+key     = "${GEMINI_API_KEY}"
+
+[ai.providers.anthropic]
+adapter = "anthropic"
+byo     = true
+
+[ai.providers.openai]
+adapter  = "openai"
+base_url = "https://api.openai.com/v1"
+byo      = true
+
+[[ai.models]]
+id        = "gemini-flash"
+provider  = "gemini"
+api_model = "gemini-3.1-flash-lite-preview"
+label     = "Gemini Flash — fast"
+instance  = true
+default   = true
+
+[[ai.models]]
+id        = "claude-haiku"
+provider  = "anthropic"
+api_model = "claude-haiku-5-5"
+label     = "Claude Haiku — fast, cheap"
+```
+
+> Until the model picker arrives, the chat answers with the default model, or —
+> when the user has stored an Anthropic key — with the first Anthropic model
+> whose provider is `byo`.
 
 ---
 

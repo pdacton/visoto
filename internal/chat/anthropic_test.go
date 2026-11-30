@@ -3,7 +3,6 @@ package chat
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -23,6 +22,7 @@ type fakeAnthropic struct {
 	keys      []string
 	betas     []string
 	status    int
+	errBody   string
 	failFirst int
 	failed    bool
 }
@@ -48,18 +48,22 @@ func newFakeAnthropic(t *testing.T) *fakeAnthropic {
 		w.Header().Set("Content-Type", "application/json")
 		if status != 0 {
 			w.WriteHeader(status)
-			_, _ = io.WriteString(w, `{"type":"error","error":{"type":"authentication_error","message":"invalid x-api-key"}}`)
+			body := f.errBody
+			if body == "" {
+				body = `{"type":"error","error":{"type":"authentication_error","message":"invalid x-api-key"}}`
+			}
+			_, _ = io.WriteString(w, body)
 			return
 		}
 		if n == 1 {
-			_, _ = io.WriteString(w, `{"id":"m1","type":"message","role":"assistant","model":"claude-opus-5-5",
+			_, _ = io.WriteString(w, `{"id":"m1","type":"message","role":"assistant",
 				"content":[{"type":"thinking","thinking":"","signature":"sig-123"},{"type":"tool_use","id":"tu1","name":"list_prefixes","input":{}}],
-				"stop_reason":"tool_use","usage":{"input_tokens":1,"output_tokens":1}}`)
+				"stop_reason":"tool_use","usage":{"input_tokens":10,"output_tokens":2}}`)
 			return
 		}
-		_, _ = io.WriteString(w, `{"id":"m2","type":"message","role":"assistant","model":"claude-opus-5-5",
+		_, _ = io.WriteString(w, `{"id":"m2","type":"message","role":"assistant",
 			"content":[{"type":"text","text":"See <a href=\"https://ex.test/a\">A</a>."}],
-			"stop_reason":"end_turn","usage":{"input_tokens":1,"output_tokens":1}}`)
+			"stop_reason":"end_turn","usage":{"input_tokens":20,"output_tokens":5}}`)
 	}))
 	t.Cleanup(f.Close)
 	old := anthropicBaseURL
@@ -68,36 +72,65 @@ func newFakeAnthropic(t *testing.T) *fakeAnthropic {
 	return f
 }
 
-func TestCallAnthropicRunsTheToolLoop(t *testing.T) {
+// fakeTools records the calls and answers each with a fixed result.
+type fakeTools struct {
+	calls  []string
+	result string
+}
+
+func (f *fakeTools) run(_ context.Context, name string, _ map[string]any) (string, bool) {
+	f.calls = append(f.calls, name)
+	return f.result, false
+}
+
+func ask(t *testing.T, ad adapter, p startParams, tools *fakeTools) (string, usage, error) {
+	t.Helper()
+	if p.tools == nil {
+		p.tools = toolDecls()
+	}
+	return runLoop(context.Background(), ad.start(p), tools.run)
+}
+
+func TestAnthropicRunsTheToolLoop(t *testing.T) {
 	f := newFakeAnthropic(t)
-	req := ChatRequest{Message: "What prefixes?", History: []Message{{Role: "user", Content: "hi"}, {Role: "assistant", Content: "hello"}}}
-	// No MCP server listens here: the tool result is an error the model sees.
-	out, err := CallAnthropic(context.Background(), "sk-test", "http://127.0.0.1:1/mcp", req)
+	tools := &fakeTools{result: "PREFIX schema: <https://schema.org/>"}
+	out, used, err := ask(t, anthropicAdapter{}, startParams{
+		model: "claude-haiku-5-5", key: "sk-test", system: "sys", prompt: "What prefixes?",
+		history: []Message{{Role: "user", Content: "hi"}, {Role: "assistant", Content: "hello"}},
+	}, tools)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if out != "See [A](/resource?iri=https%3A%2F%2Fex.test%2Fa)." {
 		t.Errorf("answer = %q", out)
 	}
+	if used != (usage{input: 30, output: 7}) {
+		t.Errorf("usage = %+v, want the sum of both turns", used)
+	}
+	if len(tools.calls) != 1 || tools.calls[0] != "list_prefixes" {
+		t.Errorf("tool calls = %v", tools.calls)
+	}
 	if len(f.bodies) != 2 {
 		t.Fatalf("%d requests, want 2", len(f.bodies))
 	}
 	first := f.bodies[0]
-	if first["model"] != "claude-opus-5-5" || first["fallbacks"] != "default" || f.keys[0] != "sk-test|2023-06-01|" ||
-		!strings.Contains(f.betas[0], "server-side-fallback-2026-07-01") {
-		t.Errorf("first request: model=%v fallbacks=%v key=%q beta=%q", first["model"], first["fallbacks"], f.keys[0], f.betas[0])
+	// The configured model is what goes on the wire (roadmap 1.2).
+	if first["model"] != "claude-haiku-5-5" || first["system"] != "sys" || first["fallbacks"] != "default" ||
+		f.keys[0] != "sk-test|2023-06-01|" || !strings.Contains(f.betas[0], "server-side-fallback-2026-07-01") {
+		t.Errorf("first request: model=%v system=%v fallbacks=%v key=%q beta=%q", first["model"], first["system"], first["fallbacks"], f.keys[0], f.betas[0])
 	}
 	if eff := first["output_config"].(map[string]any)["effort"]; eff != "medium" {
 		t.Errorf("effort = %v", eff)
 	}
-	if tools := first["tools"].([]any); len(tools) == 0 {
-		t.Error("no tools offered")
+	if tools := first["tools"].([]any); len(tools) != len(toolDecls()) {
+		t.Errorf("%d tools offered, want %d", len(tools), len(toolDecls()))
 	}
 	// The second request carries the assistant's tool_use and our tool_result.
 	msgs := f.bodies[1]["messages"].([]any)
 	last := msgs[len(msgs)-1].(map[string]any)
 	block := last["content"].([]any)[0].(map[string]any)
-	if last["role"] != "user" || block["type"] != "tool_result" || block["tool_use_id"] != "tu1" || block["is_error"] != true {
+	if last["role"] != "user" || block["type"] != "tool_result" || block["tool_use_id"] != "tu1" ||
+		block["is_error"] != false || block["content"] != tools.result {
 		t.Errorf("tool result turn = %v", last)
 	}
 	prev := msgs[len(msgs)-2].(map[string]any)
@@ -107,10 +140,21 @@ func TestCallAnthropicRunsTheToolLoop(t *testing.T) {
 	}
 }
 
-func TestCallAnthropicRetriesOnceOnServerError(t *testing.T) {
+func TestAnthropicWithoutTools(t *testing.T) {
+	f := newFakeAnthropic(t)
+	conv := anthropicAdapter{}.start(startParams{model: "m", key: "k", prompt: "x"})
+	if _, err := conv.turn(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := f.bodies[0]["tools"]; ok {
+		t.Error("a model with tools = false must not be offered tools")
+	}
+}
+
+func TestAnthropicRetriesOnceOnServerError(t *testing.T) {
 	f := newFakeAnthropic(t)
 	f.failFirst = http.StatusInternalServerError
-	if _, err := CallAnthropic(context.Background(), "sk", "http://127.0.0.1:1/mcp", ChatRequest{Message: "x"}); err != nil {
+	if _, _, err := ask(t, anthropicAdapter{}, startParams{model: "m", key: "sk", prompt: "x"}, &fakeTools{}); err != nil {
 		t.Fatalf("after one 500: %v", err)
 	}
 	if !f.failed || len(f.bodies) != 2 { // after the 500: tool_use, text
@@ -118,37 +162,100 @@ func TestCallAnthropicRetriesOnceOnServerError(t *testing.T) {
 	}
 }
 
-func TestCallAnthropicRejectedKey(t *testing.T) {
-	f := newFakeAnthropic(t)
-	f.status = http.StatusUnauthorized
-	_, err := CallAnthropic(context.Background(), "bad", "http://127.0.0.1:1/mcp", ChatRequest{Message: "x"})
-	if !errors.Is(err, ErrInvalidKey) {
-		t.Errorf("err = %v, want ErrInvalidKey", err)
+func TestAnthropicErrorCodes(t *testing.T) {
+	cases := []struct {
+		status int
+		body   string
+		want   string
+	}{
+		{401, `{"type":"error","error":{"type":"authentication_error","message":"invalid x-api-key"}}`, CodeInvalidKey},
+		{404, `{"type":"error","error":{"type":"not_found_error","message":"model: claude-nope"}}`, CodeNoModelAccess},
+		{400, `{"type":"error","error":{"type":"invalid_request_error","message":"Your credit balance is too low"}}`, CodeSpendingLimit},
+		{429, `{"type":"error","error":{"type":"rate_limit_error","message":"slow down"}}`, CodeRateLimited},
+		{400, `{"type":"error","error":{"type":"invalid_request_error","message":"bad"}}`, CodeProvider},
+	}
+	for _, tc := range cases {
+		f := newFakeAnthropic(t)
+		f.status, f.errBody = tc.status, tc.body
+		_, _, err := ask(t, anthropicAdapter{}, startParams{model: "m", key: "k", prompt: "x"}, &fakeTools{})
+		if got := errorCode(err); got != tc.want {
+			t.Errorf("%d %s: code %q, want %q (%v)", tc.status, tc.body, got, tc.want, err)
+		}
 	}
 }
 
-// The caller's own key is used even when the instance has no Gemini key.
-func TestHandlerUsesTheCallersKey(t *testing.T) {
-	newFakeAnthropic(t)
-	gin.SetMode(gin.TestMode)
-	creds := func() CredentialsFunc {
-		return func(ctx context.Context) (Credentials, bool) {
-			return Credentials{Provider: "anthropic", APIKey: "sk-own"}, true
-		}
+func chatConfig(geminiKey string) *config.AIConfig {
+	ai := &config.AIConfig{
+		Providers: map[string]config.AIProvider{
+			"anthropic": {Adapter: config.AdapterAnthropic, BYO: true},
+		},
+		Models: []config.AIModel{{ID: "claude-haiku", Provider: "anthropic", APIModel: "claude-haiku-5-5", Label: "Claude Haiku"}},
 	}
+	if geminiKey != "" {
+		ai.Providers["gemini"] = config.AIProvider{Adapter: config.AdapterGemini, Key: geminiKey}
+		ai.Models = append(ai.Models, config.AIModel{ID: "gemini", Provider: "gemini", APIModel: "gemini-test", Label: "Gemini", Instance: true, Default: true})
+	}
+	return ai
+}
+
+func postChat(t *testing.T, h gin.HandlerFunc) *httptest.ResponseRecorder {
+	t.Helper()
+	gin.SetMode(gin.TestMode)
 	r := gin.New()
-	r.POST("/chat", Handler(&config.ApplicationConfig{}, "", "http://127.0.0.1:1/mcp", creds))
+	r.POST("/chat", h)
 	rec := httptest.NewRecorder()
 	r.ServeHTTP(rec, httptest.NewRequest("POST", "/chat", strings.NewReader(`{"message":"q"}`)))
+	return rec
+}
+
+func ownKey(key string) func() CredentialsFunc {
+	return func() CredentialsFunc {
+		return func(ctx context.Context) (Credentials, bool) {
+			return Credentials{Provider: "anthropic", APIKey: key}, true
+		}
+	}
+}
+
+// The caller's own key runs the configured Anthropic model, even when the
+// instance has no Gemini key.
+func TestHandlerUsesTheCallersKey(t *testing.T) {
+	f := newFakeAnthropic(t)
+	h := &handler{app: &config.ApplicationConfig{}, ai: chatConfig(""), run: (&fakeTools{}).run, creds: ownKey("sk-own")}
+	rec := postChat(t, h.serve)
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "[A](/resource?iri=") {
-		t.Errorf("own key: %d %s", rec.Code, rec.Body.String())
+		t.Fatalf("own key: %d %s", rec.Code, rec.Body.String())
+	}
+	if f.bodies[0]["model"] != "claude-haiku-5-5" || !strings.HasPrefix(f.keys[0], "sk-own|") {
+		t.Errorf("model %v, key %q", f.bodies[0]["model"], f.keys[0])
 	}
 
-	r = gin.New()
-	r.POST("/chat", Handler(&config.ApplicationConfig{}, "", "http://127.0.0.1:1/mcp", nil))
-	rec = httptest.NewRecorder()
-	r.ServeHTTP(rec, httptest.NewRequest("POST", "/chat", strings.NewReader(`{"message":"q"}`)))
-	if rec.Code != http.StatusServiceUnavailable {
-		t.Errorf("no key at all: %d", rec.Code)
+	h = &handler{app: &config.ApplicationConfig{}, ai: chatConfig(""), run: (&fakeTools{}).run}
+	if rec := postChat(t, h.serve); rec.Code != http.StatusServiceUnavailable {
+		t.Errorf("no instance model and no own key: %d", rec.Code)
+	}
+}
+
+func TestHandlerRejectedOwnKeyIsNamed(t *testing.T) {
+	f := newFakeAnthropic(t)
+	f.status = http.StatusUnauthorized
+	h := &handler{app: &config.ApplicationConfig{}, ai: chatConfig(""), run: (&fakeTools{}).run, creds: ownKey("bad")}
+	rec := postChat(t, h.serve)
+	if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "Your API key for Claude Haiku was rejected") {
+		t.Errorf("%d %s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestCapToolResult(t *testing.T) {
+	short := "small"
+	if capToolResult(short) != short {
+		t.Error("a small result must pass unchanged")
+	}
+	long := strings.Repeat("é", maxToolResult) // 2 bytes per rune
+	out := capToolResult(long)
+	if !strings.Contains(out, "[truncated: the tool returned") || len(out) > maxToolResult+200 {
+		t.Errorf("len %d, tail %q", len(out), out[len(out)-80:])
+	}
+	if !strings.HasPrefix(out, "é") || strings.Contains(out[:maxToolResult-1], "�") {
+		t.Error("cut must fall on a rune boundary")
 	}
 }
