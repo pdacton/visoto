@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/http"
+	"time"
 	"unicode/utf8"
 
 	"github.com/pdacton/visoto/internal/config"
@@ -100,6 +102,7 @@ type Error struct {
 	Code       string
 	Detail     string // for the log; never shown to the user
 	RetryAfter string // CodeRateLimited: the provider's hint, e.g. "2s"; may be ""
+	Overloaded bool   // the provider is briefly overloaded (503/529): worth one retry
 }
 
 const (
@@ -116,6 +119,22 @@ func (e *Error) Error() string { return "ai provider: " + e.Code + ": " + e.Deta
 func providerError(code, format string, a ...any) error {
 	return &Error{Code: code, Detail: fmt.Sprintf(format, a...)}
 }
+
+// overloadedError marks a provider's "too busy right now" answer (HTTP 503,
+// Anthropic's 529), which step retries once.
+func overloadedError(status int, format string, a ...any) error {
+	e := &Error{Code: CodeProvider, Detail: fmt.Sprintf(format, a...)}
+	e.Overloaded = status == http.StatusServiceUnavailable || status == 529
+	return e
+}
+
+func isOverloaded(err error) bool {
+	var e *Error
+	return errors.As(err, &e) && e.Overloaded
+}
+
+// overloadRetryDelay is the pause before step retries an overloaded turn.
+var overloadRetryDelay = 2 * time.Second
 
 // errorCode is err's code, CodeProvider for an error that has none.
 func errorCode(err error) string {
@@ -158,6 +177,15 @@ type stepResult struct {
 // them and adds their results — the unit of work of one /api/chat request.
 func step(ctx context.Context, conv conversation, run toolRunner) (stepResult, error) {
 	t, err := conv.turn(ctx)
+	if isOverloaded(err) {
+		logger.Get().Info("chat: provider overloaded, retrying once", slog.String("error", err.Error()))
+		select {
+		case <-ctx.Done():
+			return stepResult{}, ctx.Err()
+		case <-time.After(overloadRetryDelay):
+		}
+		t, err = conv.turn(ctx)
+	}
 	if err != nil {
 		return stepResult{}, err
 	}

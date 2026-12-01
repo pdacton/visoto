@@ -238,6 +238,6 @@ func geminiError(status int, raw []byte) error {
 	case status == http.StatusNotFound:
 		return providerError(CodeNoModelAccess, "gemini: status %d: %s", status, body)
 	default:
-		return providerError(CodeProvider, "gemini: status %d: %s", status, body)
+		return overloadedError(status, "gemini: status %d: %s", status, body)
 	}
 }

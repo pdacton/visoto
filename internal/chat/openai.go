@@ -233,6 +233,6 @@ func openaiError(status int, raw []byte) error {
 	case status == http.StatusForbidden || status == http.StatusNotFound || code == "model_not_found":
 		return providerError(CodeNoModelAccess, "openai: %s", msg)
 	default:
-		return providerError(CodeProvider, "openai: status %d: %s", status, msg)
+		return overloadedError(status, "openai: status %d: %s", status, msg)
 	}
 }

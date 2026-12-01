@@ -269,6 +269,6 @@ func anthropicError(status int, raw []byte) error {
 	case status == http.StatusTooManyRequests:
 		return providerError(CodeRateLimited, "anthropic: %s", msg)
 	default:
-		return providerError(CodeProvider, "anthropic: status %d: %s", status, msg)
+		return overloadedError(status, "anthropic: status %d: %s", status, msg)
 	}
 }

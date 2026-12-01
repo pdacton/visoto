@@ -483,6 +483,9 @@
   }
 
   function showLoadingIndicator() {
+    // The "Thinking…" bubble takes over from the initial placeholder, so
+    // there is never a second spinner while a prompt runs.
+    document.getElementById('chat-initial')?.remove();
     const chatMessages = document.getElementById('chat-messages');
     const loadingDiv = document.createElement('div');
     loadingDiv.id = 'chat-loading';
