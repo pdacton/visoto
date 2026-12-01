@@ -19,6 +19,9 @@ import (
 // adapter starts a conversation: one in-flight prompt on one model.
 type adapter interface {
 	start(p startParams) conversation
+	// testKey checks a key with a free call (listing the models), so a bad
+	// key is caught when it is saved, not at the first question (AG-26).
+	testKey(ctx context.Context, baseURL, key string) error
 }
 
 // startParams is everything a conversation needs from the request.
@@ -70,6 +73,17 @@ func (u *usage) add(o usage) { u.input += o.input; u.output += o.output }
 var adapters = map[string]adapter{
 	config.AdapterAnthropic: anthropicAdapter{},
 	config.AdapterGemini:    geminiAdapter{},
+	config.AdapterOpenAI:    openaiAdapter{},
+}
+
+// CheckKey tests key against provider with a free call: nil when it works,
+// an *Error (CodeInvalidKey for a rejected key) otherwise.
+func CheckKey(ctx context.Context, provider config.AIProvider, key string) error {
+	ad, ok := adapters[provider.Adapter]
+	if !ok {
+		return providerError(CodeProvider, "unknown adapter %q", provider.Adapter)
+	}
+	return ad.testKey(ctx, provider.BaseURL, key)
 }
 
 // Error is a provider failure in one of a few codes every adapter maps its

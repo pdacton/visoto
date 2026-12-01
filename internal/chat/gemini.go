@@ -142,6 +142,28 @@ func (c *geminiConversation) post(ctx context.Context, body geminiRequest) (gemi
 	return out, nil
 }
 
+// testKey lists the models: free, and refused for a bad key.
+func (geminiAdapter) testKey(ctx context.Context, baseURL, key string) error {
+	if baseURL == "" {
+		baseURL = geminiBaseURL
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimRight(baseURL, "/")+"/models", nil)
+	if err != nil {
+		return err
+	}
+	req.Header.Set("X-Goog-Api-Key", key)
+	resp, err := geminiHTTP.Do(req)
+	if err != nil {
+		return providerError(CodeProvider, "gemini: %v", err)
+	}
+	defer resp.Body.Close()
+	raw, _ := io.ReadAll(io.LimitReader(resp.Body, geminiMaxBody))
+	if resp.StatusCode != http.StatusOK {
+		return geminiError(resp.StatusCode, raw)
+	}
+	return nil
+}
+
 var retryDelayPattern = regexp.MustCompile(`"retryDelay"\s*:\s*"([^"]+)"`)
 
 // geminiError maps a non-200 answer onto the shared codes.

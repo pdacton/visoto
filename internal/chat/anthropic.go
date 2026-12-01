@@ -162,6 +162,29 @@ func (c *anthropicConversation) addResults(results []toolResult) {
 	c.body.Messages = append(c.body.Messages, anthropicMessage{Role: "user", Content: blocks})
 }
 
+// testKey lists the models: free, and refused with 401 for a bad key.
+func (anthropicAdapter) testKey(ctx context.Context, baseURL, key string) error {
+	if baseURL == "" {
+		baseURL = anthropicBaseURL
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimRight(baseURL, "/")+"/v1/models", nil)
+	if err != nil {
+		return err
+	}
+	req.Header.Set("X-Api-Key", key)
+	req.Header.Set("Anthropic-Version", anthropicVersion)
+	resp, err := anthropicHTTP.Do(req)
+	if err != nil {
+		return providerError(CodeProvider, "anthropic: %v", err)
+	}
+	defer resp.Body.Close()
+	raw, _ := io.ReadAll(io.LimitReader(resp.Body, anthropicMaxBody))
+	if resp.StatusCode != http.StatusOK {
+		return anthropicError(resp.StatusCode, raw)
+	}
+	return nil
+}
+
 // post sends one Messages request, retrying once on an overloaded or failing
 // server. Only the conversation's key is sent — never another credential.
 func (c *anthropicConversation) post(ctx context.Context) (anthropicResponse, error) {
