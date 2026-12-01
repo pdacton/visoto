@@ -1222,9 +1222,11 @@ paths:
         the next step until `status: done`. At most 5 steps per prompt; a state
         expires after 10 minutes. The server keeps no conversation.
 
-        The model is the configured default, or — with the caller's own
-        Anthropic key (commercial edition) — the first Anthropic model whose
-        provider allows own keys.
+        `model` names the configured model the caller chose. If the caller may
+        not use it (no own key, not premium, quota used up, retired), the
+        default model answers and `notice` says why (`fallback:<reason>`).
+        The caller's own key for the model's provider always pays when they
+        have one (commercial edition).
       operationId: chat
       requestBody:
         required: true
@@ -1239,6 +1241,16 @@ paths:
               schema: { $ref: "#/components/schemas/ChatResponse" }
         "400":
           description: Malformed request.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ChatResponse" }
+        "401":
+          description: The chat needs an account (`code: sign_in`, commercial edition).
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ChatResponse" }
+        "403":
+          description: No model is available to this caller (`code` no_key or premium).
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ChatResponse" }
@@ -1771,6 +1783,9 @@ components:
         state:
           type: string
           description: The previous step's signed state token; continues that prompt.
+        model:
+          type: string
+          description: Id of the chosen model (config `[[ai.models]]`); empty uses the default.
         resourceIRI: { type: string }
         message: { type: string }
         history:
@@ -1798,4 +1813,10 @@ components:
           type: array
           items: { type: string }
           description: "working: the tools this step ran"
-        error: { type: string }
+        model: { type: string, description: "the model answering (id)" }
+        key: { type: string, enum: [user, instance], description: "done: whose key paid" }
+        notice: { type: string, description: "done: fallback:<reason> when the default answered instead of the chosen model" }
+        error: { type: string, description: English message }
+        code:
+          type: string
+          description: Machine code for error (sign_in, quota, no_key, premium, state, rate_limited, refused, invalid_key, no_model_access, spending_limit, unavailable, not_configured, provider_error).

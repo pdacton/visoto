@@ -40,6 +40,7 @@ var funcMap = template.FuncMap{
 	"concatSeparators": sparql.ConcatSeparators, // GROUP_CONCAT columns the table may split per value
 	"contains":         strings.Contains,        // {{ if contains .SearchProvider "graphdb" }}
 	"feedbackURL":      func() string { return feedbackURL },
+	"chatModels":       func() []ChatModel { return chatModels },
 	"inlineMetric":     inlineMetric, // {{ tHTML "k" "with {{.N}} rows" (dict "N" (inlineMetric "rowCount")) }}
 }
 
@@ -53,6 +54,26 @@ func inlineMetric(queryID string) template.HTML {
 		`" hx-trigger="load" hx-swap="innerHTML">` +
 		`<span class="spinner-border spinner-border-sm text-muted" aria-hidden="true"></span></span>`)
 }
+
+// ChatModel is one chat model as the page's model picker sees it: the same
+// for every visitor, so cached pages stay shared (AG-36). Which of them a
+// visitor may use is decided in the browser (and re-checked by the server).
+type ChatModel struct {
+	ID       string `json:"id"`
+	Label    string `json:"label"`
+	Provider string `json:"provider"` // own keys are stored per provider
+	Instance bool   `json:"instance"`
+	Premium  bool   `json:"premium"`
+	BYO      bool   `json:"byo"`
+	Default  bool   `json:"default"`
+}
+
+// chatModels feeds the chat's model picker; set once at startup.
+var chatModels []ChatModel
+
+// SetChatModels installs the configured chat models. Call before any request
+// is served.
+func SetChatModels(m []ChatModel) { chatModels = m }
 
 // feedbackURL is the topbar feedback button's GitHub new-issue URL; "" hides
 // the button. Set once at startup through SetFeedbackURL.

@@ -30,6 +30,7 @@ type stepState struct {
 	Expires int64           `json:"e"`           // unix seconds
 	In      int             `json:"i"`           // input tokens so far
 	Out     int             `json:"u"`           // output tokens so far
+	Notice  string          `json:"x,omitempty"` // fallback notice, shown with the answer
 	Conv    json.RawMessage `json:"c"`           // the adapter's state()
 }
 

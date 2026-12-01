@@ -237,18 +237,48 @@ func chatConfig(geminiKey string) *config.AIConfig {
 	return ai
 }
 
-func newHandler(ai *config.AIConfig, creds func() CredentialsFunc) *handler {
-	return &handler{app: &config.ApplicationConfig{}, ai: ai, tools: &fakeTools{}, creds: creds, sign: newSigner(), now: time.Now}
+// fakeGate grants by stored keys and a premium flag, like the commercial
+// edition's gate; it records usage and names the caller.
+type fakeGate struct {
+	keys    map[string]string // provider → the caller's own key
+	premium bool
+	signIn  bool // the chat needs an account and the caller has none
+	subject string
+	usage   []Usage
+}
+
+func (g *fakeGate) Grant(_ context.Context, m ModelInfo) (string, bool, string) {
+	if g.signIn {
+		return "", false, ReasonSignIn
+	}
+	if k := g.keys[m.Provider]; k != "" && m.BYO {
+		return k, true, ""
+	}
+	if !m.Instance {
+		return "", false, ReasonNoKey
+	}
+	if m.Premium && !g.premium {
+		return "", false, ReasonPremium
+	}
+	return "", true, ""
+}
+
+func (g *fakeGate) Record(_ context.Context, u Usage) { g.usage = append(g.usage, u) }
+func (g *fakeGate) Subject(context.Context) string    { return g.subject }
+
+func newHandler(ai *config.AIConfig, gate Gate) *handler {
+	return &handler{app: &config.ApplicationConfig{}, ai: ai, tools: &fakeTools{}, gate: func() Gate { return gate }, sign: newSigner(), now: time.Now}
 }
 
 // postChat posts a prompt and follows the state tokens until the answer (or
 // an error), as chat.js does; it returns the last response.
-func postChat(t *testing.T, h gin.HandlerFunc) *httptest.ResponseRecorder {
+func postChat(t *testing.T, h gin.HandlerFunc, model string) *httptest.ResponseRecorder {
 	t.Helper()
 	gin.SetMode(gin.TestMode)
 	r := gin.New()
 	r.POST("/chat", h)
-	body := `{"message":"q"}`
+	first, _ := json.Marshal(ChatRequest{Message: "q", Model: model})
+	body := string(first)
 	for range maxAgenticIterations + 1 {
 		rec := httptest.NewRecorder()
 		r.ServeHTTP(rec, httptest.NewRequest("POST", "/chat", strings.NewReader(body)))
@@ -264,12 +294,8 @@ func postChat(t *testing.T, h gin.HandlerFunc) *httptest.ResponseRecorder {
 	return nil
 }
 
-func ownKey(key string) func() CredentialsFunc {
-	return func() CredentialsFunc {
-		return func(ctx context.Context) (Credentials, bool) {
-			return Credentials{Provider: "anthropic", APIKey: key}, true
-		}
-	}
+func ownKey(key string) *fakeGate {
+	return &fakeGate{keys: map[string]string{"anthropic": key}}
 }
 
 // The caller's own key runs the configured Anthropic model, even when the
@@ -277,7 +303,7 @@ func ownKey(key string) func() CredentialsFunc {
 func TestHandlerUsesTheCallersKey(t *testing.T) {
 	f := newFakeAnthropic(t)
 	h := newHandler(chatConfig(""), ownKey("sk-own"))
-	rec := postChat(t, h.serve)
+	rec := postChat(t, h.serve, "claude-haiku")
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "[A](/resource?iri=") {
 		t.Fatalf("own key: %d %s", rec.Code, rec.Body.String())
 	}
@@ -286,8 +312,8 @@ func TestHandlerUsesTheCallersKey(t *testing.T) {
 	}
 
 	h = newHandler(chatConfig(""), nil)
-	if rec := postChat(t, h.serve); rec.Code != http.StatusServiceUnavailable {
-		t.Errorf("no instance model and no own key: %d", rec.Code)
+	if rec := postChat(t, h.serve, "claude-haiku"); rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), `"code":"no_key"`) {
+		t.Errorf("no instance model and no own key: %d %s", rec.Code, rec.Body.String())
 	}
 }
 
@@ -295,7 +321,7 @@ func TestHandlerRejectedOwnKeyIsNamed(t *testing.T) {
 	f := newFakeAnthropic(t)
 	f.status = http.StatusUnauthorized
 	h := newHandler(chatConfig(""), ownKey("bad"))
-	rec := postChat(t, h.serve)
+	rec := postChat(t, h.serve, "claude-haiku")
 	if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "Your API key for Claude Haiku was rejected") {
 		t.Errorf("%d %s", rec.Code, rec.Body.String())
 	}

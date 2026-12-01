@@ -452,9 +452,11 @@ api_model = "claude-haiku-5-5"
 label     = "Claude Haiku — fast, cheap"
 ```
 
-> Until the model picker arrives, the chat answers with the default model, or —
-> when the user has stored an Anthropic key — with the first Anthropic model
-> whose provider is `byo`.
+> The chat sidebar shows a model picker as soon as a visitor can use more than
+> one model: non-premium `instance` models for everyone; premium ones and
+> every model of a `byo` provider they stored a key for in the commercial
+> edition. A choice the visitor may not use falls back to the default, with a
+> notice under the answer.
 
 ---
 

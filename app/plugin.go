@@ -2,7 +2,9 @@ package app
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
+	"sort"
 
 	"github.com/gin-gonic/gin"
 	"github.com/pdacton/visoto/internal/access"
@@ -90,20 +92,61 @@ func (h *Host) Handle(method, path string, action Action, handlers ...gin.Handle
 // implements Denier answers refused requests itself.
 func (h *Host) SetAuthorizer(a Authorizer) { authz = a }
 
-// ChatCredentials is an AI provider key a caller brings for the chat
-// (UA-50); Provider is "anthropic".
-type ChatCredentials = chat.Credentials
+// ChatGate decides who may use which chat model with whose key, and hears
+// about token usage (AI models, architecture §6). The default lets everyone
+// use every non-premium instance model on the instance key.
+type ChatGate = chat.Gate
 
-// SetChatCredentials lets a plugin supply the caller's own AI key: when f
-// returns an Anthropic key for the request's context, the chat answers with
-// Claude on that key instead of the instance's Gemini key. f must never log
-// or return a key to the browser.
-func (h *Host) SetChatCredentials(f func(ctx context.Context) (ChatCredentials, bool)) {
-	chatCredentials = f
+// ChatModel is what a ChatGate learns about a model.
+type ChatModel = chat.ModelInfo
+
+// ChatUsage is one chat step's token usage.
+type ChatUsage = chat.Usage
+
+// Refusal reasons a ChatGate returns from Grant.
+const (
+	ChatReasonSignIn  = chat.ReasonSignIn
+	ChatReasonPremium = chat.ReasonPremium
+	ChatReasonNoKey   = chat.ReasonNoKey
+	ChatReasonQuota   = chat.ReasonQuota
+)
+
+// SetChatGate replaces the open default. A gate must never log or return a
+// key to the browser.
+func (h *Host) SetChatGate(g ChatGate) { chatGate = g }
+
+// chatGate is the plugin's gate, nil in the open-source build.
+var chatGate chat.Gate
+
+// AIProvider is a configured AI provider that takes users' own keys.
+type AIProvider struct {
+	Name    string // the [ai.providers] name; own keys are stored under it
+	Adapter string // "anthropic", "openai" or "gemini"
 }
 
-// chatCredentials is the plugin's key lookup, nil in the open-source build.
-var chatCredentials chat.CredentialsFunc
+// AIProviders lists the providers users may store their own key for
+// (byo = true), sorted by name.
+func (h *Host) AIProviders() []AIProvider {
+	var out []AIProvider
+	for name, p := range cfg.AI.Providers {
+		if p.BYO {
+			out = append(out, AIProvider{Name: name, Adapter: p.Adapter})
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
+	return out
+}
+
+// TestAIKey checks key against the named provider with a free call (listing
+// its models): nil when it works. A rejected key is an error whose text
+// starts "ai provider: invalid_key".
+func (h *Host) TestAIKey(ctx context.Context, provider, key string) error {
+	p, ok := cfg.AI.Providers[provider]
+	if !ok || !p.BYO {
+		return fmt.Errorf("unknown AI provider %q", provider)
+	}
+	return chat.CheckKey(ctx, p, key)
+}
 
 // Stores lists the configured endpoints.
 func (h *Host) Stores() []Store {

@@ -18,6 +18,15 @@
           </div>
         </div>
 
+        <!-- Model picker: filled by chat.js from the island below; hidden while
+             only one model is usable. Which ones are usable is decided in the
+             browser (accounts.js adds plan and own keys) and re-checked by the server. -->
+        <div class="chat-model px-3 pt-2 d-none" data-chat-model-picker>
+          <label class="form-label small text-muted mb-1" for="chat-model">{{ t "chat.model" "Model" }}</label>
+          <select id="chat-model" class="form-select form-select-sm"></select>
+        </div>
+        <template id="chat-models-config">{{ toJSON chatModels }}</template>
+
         <!-- Messages area (scrollable) -->
         <div id="chat-messages" class="flex-grow-1 overflow-auto p-3">
           <!-- Initial state: loading -->

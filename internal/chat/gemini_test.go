@@ -103,7 +103,7 @@ func TestGeminiRateLimit(t *testing.T) {
 func TestHandlerUsesTheDefaultModel(t *testing.T) {
 	f := newFakeGemini(t)
 	h := newHandler(chatConfig("g-instance"), nil)
-	rec := postChat(t, h.serve)
+	rec := postChat(t, h.serve, "")
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "There are 1234.") {
 		t.Fatalf("%d %s", rec.Code, rec.Body.String())
 	}

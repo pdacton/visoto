@@ -12,27 +12,12 @@ import (
 	"github.com/pdacton/visoto/internal/logger"
 )
 
-// Credentials is an AI provider key the caller brings (commercial edition,
-// UA-50). Provider is "anthropic"; other providers' keys are ignored here.
-type Credentials struct {
-	Provider string
-	APIKey   string
-}
-
-// CredentialsFunc returns the caller's own provider key, if any. ctx is the
-// HTTP request's context.
-type CredentialsFunc func(ctx context.Context) (Credentials, bool)
-
 // Handler returns the /api/chat handler. app resolves the request's endpoint
 // slug; ai lists the models (config [ai]); tools is the Visoto MCP server,
-// called in-process with the caller's context. creds, when it returns an Anthropic key for the caller, makes
-// the request use the first Anthropic model that allows own keys, paid by
-// that key; otherwise the instance default model answers.
-//
-// Transitional (roadmap 1.2): which model answers is decided here until the
-// model picker and the ChatGate extension point take over (1.6).
-func Handler(app *config.ApplicationConfig, ai *config.AIConfig, tools ToolHost, creds func() CredentialsFunc) gin.HandlerFunc {
-	h := &handler{app: app, ai: ai, tools: tools, creds: creds, sign: newSigner(), now: time.Now}
+// called in-process with the caller's context; gate decides who may use which
+// model with whose key (nil, or a nil Gate: the open-source default).
+func Handler(app *config.ApplicationConfig, ai *config.AIConfig, tools ToolHost, gate func() Gate) gin.HandlerFunc {
+	h := &handler{app: app, ai: ai, tools: tools, gate: gate, sign: newSigner(), now: time.Now}
 	return h.serve
 }
 
@@ -40,12 +25,18 @@ type handler struct {
 	app   *config.ApplicationConfig
 	ai    *config.AIConfig
 	tools ToolHost
-	creds func() CredentialsFunc
+	gate  func() Gate
 	sign  signer
 	now   func() time.Time
-	// subject names the caller for the state token, "" when anonymous or
-	// unknown (set by the ChatGate, roadmap 1.6).
-	subject func(ctx context.Context) string
+}
+
+func (h *handler) currentGate() Gate {
+	if h.gate != nil {
+		if g := h.gate(); g != nil {
+			return g
+		}
+	}
+	return openGate{}
 }
 
 // choice is the model that answers a request and the key that pays.
@@ -56,27 +47,51 @@ type choice struct {
 	own      bool // the caller's key, not the instance's
 }
 
-// pick chooses the model for a caller: their own Anthropic key on the first
-// Anthropic model that allows own keys, else the instance default.
-func (h *handler) pick(ctx context.Context) (choice, bool) {
-	if h.creds != nil {
-		if f := h.creds(); f != nil {
-			if k, ok := f(ctx); ok && k.Provider == config.AdapterAnthropic && k.APIKey != "" {
-				for i := range h.ai.Models {
-					m := &h.ai.Models[i]
-					if p, ok := h.ai.ProviderOf(m); ok && p.Adapter == config.AdapterAnthropic && p.BYO {
-						return choice{model: m, provider: p, key: k.APIKey, own: true}, true
-					}
-				}
+// grant asks the gate about one model. The caller's own key wins whenever
+// the gate returns one (AG-20); otherwise the instance key pays.
+func (h *handler) grant(ctx context.Context, m *config.AIModel) (choice, bool, string) {
+	p, ok := h.ai.ProviderOf(m)
+	if !ok {
+		return choice{}, false, ReasonRetired
+	}
+	key, ok, reason := h.currentGate().Grant(ctx, modelInfo(h.ai, m))
+	switch {
+	case !ok:
+		return choice{}, false, reason
+	case key != "":
+		return choice{model: m, provider: p, key: key, own: true}, true, ""
+	case !m.Instance || p.Key == "":
+		return choice{}, false, ReasonNoKey
+	}
+	return choice{model: m, provider: p, key: p.Key}, true, ""
+}
+
+// pick chooses the model for a prompt's first step (AG-13): the requested
+// one if the caller may use it, else the instance default with a notice
+// saying why, else a refusal reason.
+func (h *handler) pick(ctx context.Context, requested string) (ch choice, notice, refusal string) {
+	def := h.ai.DefaultModel()
+	if requested != "" && (def == nil || requested != def.ID) {
+		reason := ReasonRetired
+		if m := h.ai.Model(requested); m != nil {
+			var ok bool
+			if ch, ok, reason = h.grant(ctx, m); ok {
+				return ch, "", ""
 			}
 		}
-	}
-	if m := h.ai.DefaultModel(); m != nil {
-		if p, ok := h.ai.ProviderOf(m); ok && p.Key != "" {
-			return choice{model: m, provider: p, key: p.Key}, true
+		notice = "fallback:" + reason
+		if def == nil {
+			return choice{}, "", reason
 		}
 	}
-	return choice{}, false
+	if def == nil {
+		return choice{}, "", ReasonNoKey
+	}
+	ch, ok, reason := h.grant(ctx, def)
+	if !ok {
+		return choice{}, "", reason
+	}
+	return ch, notice, ""
 }
 
 // serve runs one step of a prompt (architecture §4): one model turn plus the
@@ -85,6 +100,7 @@ func (h *handler) pick(ctx context.Context) (choice, bool) {
 func (h *handler) serve(c *gin.Context) {
 	log := logger.Get()
 	ctx := c.Request.Context()
+	gate := h.currentGate()
 
 	var req ChatRequest
 	if err := c.BindJSON(&req); err != nil {
@@ -92,55 +108,55 @@ func (h *handler) serve(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, ChatResponse{Error: "Invalid request format"})
 		return
 	}
-
-	ch, ok := h.pick(ctx)
-	if !ok {
-		log.Error("chat: no model configured (no [ai] default and no gemini_api_key)")
-		c.JSON(http.StatusServiceUnavailable, ChatResponse{Error: "Chat service is not configured"})
-		return
-	}
-	ad, ok := adapters[ch.provider.Adapter]
-	if !ok {
-		log.Error("chat: adapter not available", slog.String("adapter", ch.provider.Adapter), slog.String("model", ch.model.ID))
-		c.JSON(http.StatusServiceUnavailable, ChatResponse{Error: "Chat service is not configured"})
-		return
-	}
-	p := startParams{baseURL: ch.provider.BaseURL, model: ch.model.APIModel, key: ch.key}
-	subject := ""
-	if h.subject != nil {
-		subject = h.subject(ctx)
-	}
+	subject := gate.Subject(ctx)
 
 	var (
-		conv conversation
+		ch   choice
 		st   stepState
+		conv conversation
 		err  error
 	)
 	if req.State == "" {
-		conv, err = h.begin(c, req, p, ch, ad)
-		if err != nil {
+		var notice, refusal string
+		if ch, notice, refusal = h.pick(ctx, req.Model); refusal != "" {
+			h.refuse(c, refusal)
+			return
+		}
+		if conv, err = h.begin(c, req, ch); err != nil {
 			return // begin answered
 		}
-		st = stepState{Model: ch.model.ID, Own: ch.own, Subject: subject}
+		st = stepState{Model: ch.model.ID, Own: ch.own, Subject: subject, Notice: notice}
 	} else {
 		st, err = h.sign.open(req.State, h.now())
-		// The model, whose key pays and the caller must be what they were when
-		// the prompt began; a change (key removed, premium lost, signed out)
-		// ends the prompt rather than continuing on other terms.
-		if err == nil && (st.Model != ch.model.ID || st.Own != ch.own || st.Subject != subject) {
-			err = errStateInvalid
+		// The model, whose key pays and the caller must still be what they were
+		// when the prompt began; a change (key removed, premium lost, signed
+		// out) ends the prompt rather than continuing on other terms.
+		if err == nil {
+			m := h.ai.Model(st.Model)
+			ok := m != nil && st.Subject == subject
+			if ok {
+				ch, ok, _ = h.grant(ctx, m)
+			}
+			if !ok || ch.own != st.Own {
+				err = errStateInvalid
+			}
 		}
 		if err == nil {
-			conv, err = ad.resume(p, st.Conv)
+			if ad, ok := adapters[ch.provider.Adapter]; ok {
+				conv, err = ad.resume(h.params(ch), st.Conv)
+			} else {
+				err = errStateInvalid
+			}
 		}
 		if err != nil {
 			log.Info("chat: state refused", slog.String("error", err.Error()))
-			c.JSON(http.StatusConflict, ChatResponse{Error: "This answer could not be continued. Please ask again."})
+			c.JSON(http.StatusConflict, ChatResponse{Error: "This answer could not be continued. Please ask again.", Code: "state"})
 			return
 		}
 	}
 
 	r, err := step(ctx, conv, h.tools.ChatCall)
+	gate.Record(ctx, Usage{Model: ch.model.ID, Own: ch.own, FirstStep: req.State == "", Input: r.usage.input, Output: r.usage.output})
 	st.Step++
 	st.In += r.usage.input
 	st.Out += r.usage.output
@@ -158,7 +174,7 @@ func (h *handler) serve(c *gin.Context) {
 		return
 	}
 	if r.done {
-		c.JSON(http.StatusOK, ChatResponse{Status: "done", Response: r.answer})
+		c.JSON(http.StatusOK, ChatResponse{Status: "done", Response: r.answer, Model: ch.model.ID, Key: keySource(ch.own), Notice: st.Notice})
 		return
 	}
 
@@ -166,7 +182,7 @@ func (h *handler) serve(c *gin.Context) {
 	if st.Conv, err = conv.state(); err == nil {
 		var token string
 		if token, err = h.sign.seal(st); err == nil {
-			c.JSON(http.StatusOK, ChatResponse{Status: "working", State: token, Progress: r.progress})
+			c.JSON(http.StatusOK, ChatResponse{Status: "working", State: token, Progress: r.progress, Model: ch.model.ID})
 			return
 		}
 	}
@@ -174,9 +190,26 @@ func (h *handler) serve(c *gin.Context) {
 	c.JSON(http.StatusInternalServerError, ChatResponse{Error: "Failed to generate response. Please try again."})
 }
 
+func (h *handler) params(ch choice) startParams {
+	return startParams{baseURL: ch.provider.BaseURL, model: ch.model.APIModel, key: ch.key}
+}
+
+func keySource(own bool) string {
+	if own {
+		return "user"
+	}
+	return "instance"
+}
+
 // begin starts a prompt: the system prompt from the request's endpoint and
 // resource data, the history, and the tools. On failure it has answered.
-func (h *handler) begin(c *gin.Context, req ChatRequest, p startParams, ch choice, ad adapter) (conversation, error) {
+func (h *handler) begin(c *gin.Context, req ChatRequest, ch choice) (conversation, error) {
+	ad, ok := adapters[ch.provider.Adapter]
+	if !ok {
+		logger.Get().Error("chat: adapter not available", slog.String("adapter", ch.provider.Adapter), slog.String("model", ch.model.ID))
+		c.JSON(http.StatusServiceUnavailable, ChatResponse{Error: "Chat service is not configured", Code: "not_configured"})
+		return nil, errors.New("no adapter")
+	}
 	ep := h.app.GetEndpointBySlug(req.Endpoint)
 	if ep == nil {
 		ep = h.app.DefaultEndpoint()
@@ -189,17 +222,33 @@ func (h *handler) begin(c *gin.Context, req ChatRequest, p startParams, ch choic
 		c.JSON(http.StatusBadRequest, ChatResponse{Error: "Invalid request format"})
 		return nil, err
 	}
+	p := h.params(ch)
 	p.system = buildSystemPrompt(req.AcceptLanguage, req.endpointName, dataJSON)
 	p.history = req.History
 	p.prompt = req.Message
 	if ch.model.UsesTools() {
 		if p.tools, err = toolDecls(c.Request.Context(), h.tools); err != nil {
 			logger.Get().Error("chat: cannot list MCP tools", slog.String("error", err.Error()))
-			c.JSON(http.StatusServiceUnavailable, ChatResponse{Error: "Chat service is not configured"})
+			c.JSON(http.StatusServiceUnavailable, ChatResponse{Error: "Chat service is not configured", Code: "not_configured"})
 			return nil, err
 		}
 	}
 	return ad.start(p), nil
+}
+
+// refuse answers a prompt no model may serve for this caller.
+func (h *handler) refuse(c *gin.Context, reason string) {
+	switch reason {
+	case ReasonSignIn:
+		c.JSON(http.StatusUnauthorized, ChatResponse{Error: "Sign in to ask questions.", Code: reason})
+	case ReasonQuota:
+		c.JSON(http.StatusTooManyRequests, ChatResponse{Error: "Your chat quota for today is used up.", Code: reason})
+	case ReasonPremium, ReasonNoKey:
+		c.JSON(http.StatusForbidden, ChatResponse{Error: "No chat model is available to you.", Code: reason})
+	default:
+		logger.Get().Error("chat: no model available", slog.String("reason", reason))
+		c.JSON(http.StatusServiceUnavailable, ChatResponse{Error: "Chat service is not configured", Code: "not_configured"})
+	}
 }
 
 func resultCode(err error) string {
@@ -209,9 +258,10 @@ func resultCode(err error) string {
 	return errorCode(err)
 }
 
-// fail answers a failed request (AG-22). A problem with the caller's own key
-// is theirs to fix and named as such; one with the instance key is the
-// operator's, so the visitor only learns the chat is unavailable.
+// fail answers a failed model call (AG-22). A problem with the caller's own
+// key is theirs to fix and named as such; one with the instance key is the
+// operator's, so the visitor only learns the chat is unavailable. Code lets
+// the browser show the message in the page's language.
 func (h *handler) fail(c *gin.Context, ch choice, err error) {
 	log := logger.Get()
 	if errors.Is(err, context.Canceled) {
@@ -229,12 +279,12 @@ func (h *handler) fail(c *gin.Context, ch choice, err error) {
 		if errors.As(err, &e) && e.RetryAfter != "" {
 			wait = e.RetryAfter
 		}
-		c.JSON(http.StatusTooManyRequests, ChatResponse{Error: "Rate limit reached. Please wait " + wait + " and try again."})
+		c.JSON(http.StatusTooManyRequests, ChatResponse{Error: "Rate limit reached. Please wait " + wait + " and try again.", Code: code})
 	case CodeRefused:
-		c.JSON(http.StatusUnprocessableEntity, ChatResponse{Error: "The model declined to answer this request."})
+		c.JSON(http.StatusUnprocessableEntity, ChatResponse{Error: "The model declined to answer this request.", Code: code})
 	case CodeInvalidKey, CodeNoModelAccess, CodeSpendingLimit:
 		if !ch.own {
-			c.JSON(http.StatusServiceUnavailable, ChatResponse{Error: "The chat is not available right now. Please try again later."})
+			c.JSON(http.StatusServiceUnavailable, ChatResponse{Error: "The chat is not available right now. Please try again later.", Code: "unavailable"})
 			return
 		}
 		msg := map[string]string{
@@ -242,8 +292,8 @@ func (h *handler) fail(c *gin.Context, ch choice, err error) {
 			CodeNoModelAccess: "Your API key cannot use " + label + ". Check its permissions with the provider.",
 			CodeSpendingLimit: "Your account with the provider of " + label + " has no credit left.",
 		}[code]
-		c.JSON(http.StatusBadRequest, ChatResponse{Error: msg})
+		c.JSON(http.StatusBadRequest, ChatResponse{Error: msg, Code: code})
 	default:
-		c.JSON(http.StatusInternalServerError, ChatResponse{Error: "Failed to generate response. Please try again."})
+		c.JSON(http.StatusInternalServerError, ChatResponse{Error: "Failed to generate response. Please try again.", Code: CodeProvider})
 	}
 }

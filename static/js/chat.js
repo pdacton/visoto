@@ -6,6 +6,18 @@
   let resourceData = null;
   let chatHistory = [];
   let isProcessing = false;
+  let models = [];        // every configured model (#chat-models-config)
+  let access = {};        // what this visitor may use: { premium, keys } (accounts.js)
+  let selectedModel = ''; // the chosen model's id
+
+  // accounts.js (commercial edition) passes the visitor's plan and stored
+  // keys here once /api/me answers; before that only instance models show.
+  window.VisotoChat = {
+    setAccess: function (a) {
+      access = a || {};
+      renderModelPicker();
+    }
+  };
 
   // Initialize chat when DOM is ready
   document.addEventListener('DOMContentLoaded', function() {
@@ -43,6 +55,8 @@
     if (!chatForm || !chatInput || !chatMessages) {
       return;
     }
+
+    initModelPicker();
 
     // Load chat history from localStorage
     loadChatHistory();
@@ -89,6 +103,52 @@
         }
       });
     }
+  }
+
+  // ---- model picker (AG-11, AG-12) ----
+
+  function initModelPicker() {
+    const island = document.getElementById('chat-models-config');
+    try {
+      models = island ? (JSON.parse(island.innerHTML.trim()) || []) : [];
+    } catch (e) {
+      console.error('chat: bad model list', e);
+      models = [];
+    }
+    if (window.visotoChatAccess) access = window.visotoChatAccess;
+    const select = document.getElementById('chat-model');
+    if (select) {
+      select.addEventListener('change', function () {
+        if (select.value === selectedModel) return;
+        selectedModel = select.value;
+        localStorage.setItem(VisotoChatModels.STORAGE_KEY, selectedModel);
+        // A new model starts a new conversation: providers do not share history (AG-11).
+        clearChatHistory();
+      });
+    }
+    renderModelPicker();
+  }
+
+  function renderModelPicker() {
+    const list = VisotoChatModels.usable(models, access);
+    selectedModel = VisotoChatModels.choose(models, access, localStorage.getItem(VisotoChatModels.STORAGE_KEY));
+    const wrap = document.querySelector('[data-chat-model-picker]');
+    const select = document.getElementById('chat-model');
+    if (!wrap || !select) return;
+    select.textContent = '';
+    list.forEach(m => {
+      const opt = document.createElement('option');
+      opt.value = m.id;
+      opt.textContent = m.label || m.id;
+      opt.selected = m.id === selectedModel;
+      select.appendChild(opt);
+    });
+    wrap.classList.toggle('d-none', list.length < 2);
+  }
+
+  function modelLabel(id) {
+    const m = models.find(x => x.id === id);
+    return m ? (m.label || m.id) : id;
   }
 
   function loadChatHistory() {
@@ -188,7 +248,8 @@
       history: chatHistory,
       data: resourceData.QueryResults || {},
       acceptLanguage: acceptLanguage,
-      endpoint: selectedSlug
+      endpoint: selectedSlug,
+      model: selectedModel
     };
 
     // Call the API one step at a time (one model turn plus its tools): while
@@ -199,9 +260,10 @@
       hideLoadingIndicator();
 
       if (data.error) {
-        addErrorMessage(data.error);
+        addErrorMessage(chatErrorText(data));
       } else {
         addAssistantMessage(data.response);
+        addAnswerMeta(data);
         chatHistory.push({ role: 'assistant', content: data.response });
         saveChatHistory();
       }
@@ -260,6 +322,58 @@
       bubble.appendChild(line);
     });
     scrollToBottom();
+  }
+
+  // Which model answered, whose key paid, and why another model answered
+  // than the one chosen (AG-15).
+  function addAnswerMeta(data) {
+    if (!data.model) return;
+    const bubbles = document.querySelectorAll('.chat-message.assistant');
+    const last = bubbles[bubbles.length - 1];
+    if (!last) return;
+    const meta = document.createElement('div');
+    meta.className = 'small text-muted mt-1 chat-answer-meta';
+    let text = modelLabel(data.model);
+    if (data.key === 'user') text += ' · ' + vsT('js.chat.yourKey', 'your key');
+    meta.textContent = text;
+    if (data.notice && data.notice.indexOf('fallback:') === 0) {
+      const note = document.createElement('div');
+      note.textContent = fallbackText(data.notice.slice('fallback:'.length));
+      meta.appendChild(note);
+    }
+    last.appendChild(meta);
+  }
+
+  // Why the default model answered instead of the chosen one. Literal vsT
+  // calls, so the i18n tests can see every key.
+  function fallbackText(reason) {
+    switch (reason) {
+      case 'sign_in': return vsT('js.chat.fallback.signIn', 'Sign in to use your chosen model — the default model answered.');
+      case 'premium': return vsT('js.chat.fallback.premium', 'Your chosen model needs the premium plan — the default model answered.');
+      case 'no_key': return vsT('js.chat.fallback.noKey', 'Your chosen model needs your own API key — the default model answered.');
+      case 'quota': return vsT('js.chat.fallback.quota', 'Your quota for the chosen model is used up — the default model answered.');
+      default: return vsT('js.chat.fallback.retired', 'Your chosen model is no longer offered — the default model answered.');
+    }
+  }
+
+  // The server's English message, translated when its code is known.
+  function chatErrorText(data) {
+    let text;
+    switch (data.code) {
+      case 'sign_in': text = vsT('js.chat.error.signIn', 'Sign in to ask questions.'); break;
+      case 'quota': text = vsT('js.chat.error.quota', 'Your chat quota for today is used up.'); break;
+      case 'premium':
+      case 'no_key': text = vsT('js.chat.error.noModel', 'No chat model is available to you.'); break;
+      case 'state': text = vsT('js.chat.error.state', 'This answer could not be continued. Please ask again.'); break;
+      case 'rate_limited': text = vsT('js.chat.error.rateLimited', 'Rate limit reached. Please wait a moment and try again.'); break;
+      case 'refused': text = vsT('js.chat.error.refused', 'The model declined to answer this request.'); break;
+      case 'invalid_key': text = vsT('js.chat.error.invalidKey', 'Your API key for {model} was rejected. Check it on your account page.'); break;
+      case 'no_model_access': text = vsT('js.chat.error.noModelAccess', 'Your API key cannot use {model}. Check its permissions with the provider.'); break;
+      case 'spending_limit': text = vsT('js.chat.error.spendingLimit', 'Your account with the provider of {model} has no credit left.'); break;
+      case 'unavailable': text = vsT('js.chat.error.unavailable', 'The chat is not available right now. Please try again later.'); break;
+      default: return data.error;
+    }
+    return text.replace('{model}', modelLabel(selectedModel));
   }
 
   function addUserMessage(content) {

@@ -13,6 +13,9 @@ type ChatRequest struct {
 	// State continues a prompt: the signed token of the previous step's
 	// "working" response. Empty on a prompt's first step.
 	State string `json:"state,omitempty"`
+	// Model is the id of the model the caller chose; empty or unusable →
+	// the instance default, with a notice.
+	Model string `json:"model,omitempty"`
 
 	endpointName string // resolved from Endpoint by the handler
 }
@@ -30,7 +33,11 @@ type ChatResponse struct {
 	Response string   `json:"response,omitempty"` // done: the answer
 	State    string   `json:"state,omitempty"`    // working: the signed state token
 	Progress []string `json:"progress,omitempty"` // working: tools this step ran
-	Error    string   `json:"error,omitempty"`
+	Model    string   `json:"model,omitempty"`    // the model answering (id)
+	Key      string   `json:"key,omitempty"`      // done: "user" or "instance" — whose key paid
+	Notice   string   `json:"notice,omitempty"`   // done: "fallback:<reason>" when another model answered
+	Error    string   `json:"error,omitempty"`    // English message
+	Code     string   `json:"code,omitempty"`     // machine code for Error, translated by the browser
 }
 
 // --- Gemini API types ---

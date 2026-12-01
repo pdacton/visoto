@@ -1,7 +1,6 @@
 package chat
 
 import (
-	"context"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -65,7 +64,7 @@ func stateBody(token string) string {
 func TestHandlerStepsReportProgress(t *testing.T) {
 	newFakeAnthropic(t)
 	h := newHandler(chatConfig(""), ownKey("sk"))
-	code, first := stepThrough(t, h, `{"message":"q"}`)
+	code, first := stepThrough(t, h, `{"message":"q","model":"claude-haiku"}`)
 	if code != http.StatusOK || first.Status != "working" || first.State == "" ||
 		len(first.Progress) != 1 || first.Progress[0] != "list_prefixes" {
 		t.Fatalf("first step: %d %+v", code, first)
@@ -79,7 +78,7 @@ func TestHandlerStepsReportProgress(t *testing.T) {
 func TestHandlerRefusesBadState(t *testing.T) {
 	newFakeAnthropic(t)
 	h := newHandler(chatConfig(""), ownKey("sk"))
-	_, first := stepThrough(t, h, `{"message":"q"}`)
+	_, first := stepThrough(t, h, `{"message":"q","model":"claude-haiku"}`)
 
 	if code, _ := stepThrough(t, h, stateBody(first.State+"x")); code != http.StatusConflict {
 		t.Errorf("tampered: %d", code)
@@ -92,9 +91,10 @@ func TestHandlerRefusesBadState(t *testing.T) {
 		t.Errorf("model or key changed: %d", code)
 	}
 	// Another caller cannot continue this prompt.
-	other := newHandler(chatConfig(""), ownKey("sk"))
+	mallory := ownKey("sk")
+	mallory.subject = "mallory"
+	other := newHandler(chatConfig(""), mallory)
 	other.sign = h.sign
-	other.subject = func(context.Context) string { return "mallory" }
 	if code, _ := stepThrough(t, other, stateBody(first.State)); code != http.StatusConflict {
 		t.Errorf("other caller: %d", code)
 	}
@@ -118,7 +118,7 @@ func TestHandlerStepCap(t *testing.T) {
 	defer func() { anthropicBaseURL = old }()
 
 	h := newHandler(chatConfig(""), ownKey("sk"))
-	body := `{"message":"q"}`
+	body := `{"message":"q","model":"claude-haiku"}`
 	for i := 1; i <= maxAgenticIterations; i++ {
 		code, resp := stepThrough(t, h, body)
 		if i < maxAgenticIterations {

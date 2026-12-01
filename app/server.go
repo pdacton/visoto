@@ -1050,7 +1050,7 @@ func buildRoutes(router *gin.Engine, d routeDeps, plugins []Plugin) (*routeTable
 	// Chat runs its own queries through the MCP tools, in-process with the
 	// caller's context, so each tool asks the Authorizer itself: SPARQL here
 	// only gates the route.
-	t.POST("/api/chat", access.SPARQL, chat.Handler(&cfg.Application, &cfg.AI, d.mcp, func() chat.CredentialsFunc { return chatCredentials }))
+	t.POST("/api/chat", access.SPARQL, chat.Handler(&cfg.Application, &cfg.AI, d.mcp, func() chat.Gate { return chatGate }))
 	t.POST("/api/upload", access.Upload, upload.UploadHandler(&cfg.Application))
 	// Browser-side SPARQL (Graph Explorer, schema diagram). Deliberately takes
 	// neither epFromURL nor langFromURL, unlike every other /api route: the
@@ -1258,6 +1258,7 @@ func Main(plugins ...Plugin) {
 	// Load templates and register with Gin. Every page is registered once per
 	// configured language; handlers name the variant via templates.Name.
 	templates.SetFeedbackURL(cfg.Application.FeedbackURL)
+	templates.SetChatModels(chatModelsForPages(&cfg.AI))
 	router.HTMLRender = templates.Load(templatesDir, catalogs, siteLangs)
 
 	var promCollectors []prometheus.Collector
@@ -1284,4 +1285,18 @@ func Main(plugins ...Plugin) {
 			slog.String("error", err.Error()))
 		os.Exit(1)
 	}
+}
+
+// chatModelsForPages is the model list the chat's picker gets (no keys, no
+// provider model names: AG-3).
+func chatModelsForPages(ai *config.AIConfig) []templates.ChatModel {
+	out := make([]templates.ChatModel, 0, len(ai.Models))
+	for _, m := range ai.Models {
+		p, _ := ai.ProviderOf(&m)
+		out = append(out, templates.ChatModel{
+			ID: m.ID, Label: m.Label, Provider: m.Provider,
+			Instance: m.Instance, Premium: m.Premium, BYO: p.BYO, Default: m.Default,
+		})
+	}
+	return out
 }
