@@ -175,8 +175,15 @@ func TestHost(router *gin.Engine, configPath, dataDir string, stores ...Store) *
 			Slug: s.Slug, Name: s.Name, URL: "http://127.0.0.1:1/" + s.Slug, Default: i == 0,
 		})
 	}
-	cfg = &config.Config{Application: app}
+	// The test config's [ai] section, if any, so a plugin sees its AI
+	// providers (AIProviders) as in production.
+	var file struct {
+		AI config.AIConfig `toml:"ai"`
+	}
+	_ = config.DecodeFile(configPath, &file)
+	cfg = &config.Config{Application: app, AI: file.AI}
 	authz = access.AllowAll{}
+	chatGate = nil
 	var collectors []prometheus.Collector
 	t := newRouteTable(router)
 	t.GET(authCheckPath, access.Public, authCheckHandler(router))

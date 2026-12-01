@@ -44,6 +44,7 @@ type ModelInfo struct {
 type Usage struct {
 	Model     string
 	Own       bool // the caller's key paid
+	Premium   bool // a premium instance model (counted apart for quotas)
 	FirstStep bool // the step that began a prompt (rate limits count prompts)
 	Input     int
 	Output    int
