@@ -81,6 +81,11 @@ func (tc *toolContext) guarded(action access.Action, h server.ToolHandlerFunc) s
 		if !tc.allowed(ctx, r) {
 			return goMcp.NewToolResultError("not allowed on this endpoint"), nil
 		}
+		// The chat sends tool results to an outside AI provider; a store may
+		// forbid that (AG-27).
+		if access.IsExternalAI(ctx) && !tc.allowed(ctx, access.Request{Action: access.ExternalAI, Store: r.Store}) {
+			return goMcp.NewToolResultError("this store's data may not be sent to an external AI provider"), nil
+		}
 		return h(ctx, req)
 	}
 }

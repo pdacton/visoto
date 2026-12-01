@@ -40,11 +40,11 @@ func contextWithBaseURL(ctx context.Context, baseURL string) context.Context {
 	return context.WithValue(ctx, baseURLCtxKey{}, baseURL)
 }
 
-// baseURLFromContext returns the base URL stored by contextWithBaseURL,
-// falling back to http://localhost:<port> when the context carries none
-// (e.g. tool calls made outside the HTTP transport).
+// baseURLFromContext returns the base URL stored by contextWithBaseURL —
+// "" for the chat's in-process calls, which makes links relative — falling
+// back to http://localhost:<port> when the context carries none.
 func baseURLFromContext(ctx context.Context, fallbackPort int) string {
-	if v, ok := ctx.Value(baseURLCtxKey{}).(string); ok && v != "" {
+	if v, ok := ctx.Value(baseURLCtxKey{}).(string); ok {
 		return v
 	}
 	return fmt.Sprintf("http://localhost:%d", fallbackPort)

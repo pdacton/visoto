@@ -49,11 +49,47 @@ func (geminiAdapter) start(p startParams) conversation {
 	if len(p.tools) > 0 {
 		decls := make([]geminiFunctionDecl, 0, len(p.tools))
 		for _, t := range p.tools {
-			decls = append(decls, geminiFunctionDecl{Name: t.name, Description: t.description, Parameters: t.schema})
+			decls = append(decls, geminiFunctionDecl{Name: t.name, Description: t.description, Parameters: geminiSchema(t.schema)})
 		}
 		c.tools = []geminiTool{{FunctionDeclarations: decls}}
 	}
 	return c
+}
+
+// geminiSchemaKeys are the JSON Schema keywords Gemini's native API accepts;
+// it answers 400 on others (e.g. "default", "additionalProperties").
+var geminiSchemaKeys = map[string]bool{
+	"type": true, "description": true, "enum": true, "format": true, "nullable": true,
+	"properties": true, "required": true, "items": true,
+	"minimum": true, "maximum": true, "minItems": true, "maxItems": true,
+}
+
+// geminiSchema keeps only what Gemini accepts, recursively.
+func geminiSchema(s map[string]any) map[string]any {
+	out := make(map[string]any, len(s))
+	for k, v := range s {
+		if !geminiSchemaKeys[k] {
+			continue
+		}
+		switch k {
+		case "properties":
+			if props, ok := v.(map[string]any); ok {
+				clean := make(map[string]any, len(props))
+				for name, p := range props {
+					if pm, ok := p.(map[string]any); ok {
+						clean[name] = geminiSchema(pm)
+					}
+				}
+				v = clean
+			}
+		case "items":
+			if im, ok := v.(map[string]any); ok {
+				v = geminiSchema(im)
+			}
+		}
+		out[k] = v
+	}
+	return out
 }
 
 type geminiConversation struct {

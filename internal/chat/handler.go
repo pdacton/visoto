@@ -23,22 +23,22 @@ type Credentials struct {
 type CredentialsFunc func(ctx context.Context) (Credentials, bool)
 
 // Handler returns the /api/chat handler. app resolves the request's endpoint
-// slug; ai lists the models (config [ai]); mcpURL is the Visoto MCP server the
-// tools run on. creds, when it returns an Anthropic key for the caller, makes
+// slug; ai lists the models (config [ai]); tools is the Visoto MCP server,
+// called in-process with the caller's context. creds, when it returns an Anthropic key for the caller, makes
 // the request use the first Anthropic model that allows own keys, paid by
 // that key; otherwise the instance default model answers.
 //
 // Transitional (roadmap 1.2): which model answers is decided here until the
 // model picker and the ChatGate extension point take over (1.6).
-func Handler(app *config.ApplicationConfig, ai *config.AIConfig, mcpURL string, creds func() CredentialsFunc) gin.HandlerFunc {
-	h := &handler{app: app, ai: ai, run: mcpRunner(mcpURL), creds: creds}
+func Handler(app *config.ApplicationConfig, ai *config.AIConfig, tools ToolHost, creds func() CredentialsFunc) gin.HandlerFunc {
+	h := &handler{app: app, ai: ai, tools: tools, creds: creds}
 	return h.serve
 }
 
 type handler struct {
 	app   *config.ApplicationConfig
 	ai    *config.AIConfig
-	run   toolRunner
+	tools ToolHost
 	creds func() CredentialsFunc
 }
 
@@ -117,10 +117,14 @@ func (h *handler) serve(c *gin.Context) {
 		prompt:  req.Message,
 	}
 	if ch.model.UsesTools() {
-		p.tools = toolDecls()
+		if p.tools, err = toolDecls(c.Request.Context(), h.tools); err != nil {
+			log.Error("chat: cannot list MCP tools", slog.String("error", err.Error()))
+			c.JSON(http.StatusServiceUnavailable, ChatResponse{Error: "Chat service is not configured"})
+			return
+		}
 	}
 
-	answer, used, err := runLoop(c.Request.Context(), ad.start(p), h.run)
+	answer, used, err := runLoop(c.Request.Context(), ad.start(p), h.tools.ChatCall)
 	log.Info("chat request",
 		slog.String("model", ch.model.ID), slog.Bool("ownKey", ch.own),
 		slog.Int("inputTokens", used.input), slog.Int("outputTokens", used.output),

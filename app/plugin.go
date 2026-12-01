@@ -25,6 +25,9 @@ const (
 	ActionUpload   = access.Upload
 	ActionAdmin    = access.Admin
 	ActionSignedIn = access.SignedIn
+	// ActionExternalAI is asked when the chat's tools read a store: refusing
+	// it keeps that store's data from reaching outside AI providers (AG-27).
+	ActionExternalAI = access.ExternalAI
 )
 
 // Access is one authorization decision: an Action on a store, optionally for

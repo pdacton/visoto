@@ -1010,7 +1010,7 @@ func monitoringUptimeHandler(c *gin.Context) {
 
 // routeDeps are the long-lived handlers the route table wires in.
 type routeDeps struct {
-	mcp        http.Handler
+	mcp        *mcpserver.Server
 	layouts    *graphlayout.API
 	collectors []prometheus.Collector
 }
@@ -1047,9 +1047,10 @@ func buildRoutes(router *gin.Engine, d routeDeps, plugins []Plugin) (*routeTable
 	})
 	t.GET("/ping", access.Public, func(c *gin.Context) { c.String(http.StatusOK, "pong") })
 	t.GET("/search", access.Browse, epFromURLOrCookie, searchHandler)
-	mcpURL := fmt.Sprintf("http://localhost:%d/mcp", cfg.Application.Port)
-	// Chat runs its own queries through MCP on the default endpoint: SPARQL.
-	t.POST("/api/chat", access.SPARQL, chat.Handler(&cfg.Application, &cfg.AI, mcpURL, func() chat.CredentialsFunc { return chatCredentials }))
+	// Chat runs its own queries through the MCP tools, in-process with the
+	// caller's context, so each tool asks the Authorizer itself: SPARQL here
+	// only gates the route.
+	t.POST("/api/chat", access.SPARQL, chat.Handler(&cfg.Application, &cfg.AI, d.mcp, func() chat.CredentialsFunc { return chatCredentials }))
 	t.POST("/api/upload", access.Upload, upload.UploadHandler(&cfg.Application))
 	// Browser-side SPARQL (Graph Explorer, schema diagram). Deliberately takes
 	// neither epFromURL nor langFromURL, unlike every other /api route: the

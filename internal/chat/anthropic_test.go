@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/gin-gonic/gin"
+	"github.com/mark3labs/mcp-go/mcp"
 	"github.com/pdacton/visoto/internal/config"
 )
 
@@ -72,23 +73,42 @@ func newFakeAnthropic(t *testing.T) *fakeAnthropic {
 	return f
 }
 
-// fakeTools records the calls and answers each with a fixed result.
+// fakeTools is the MCP host: two tools, each call answered with a fixed
+// result and recorded.
 type fakeTools struct {
 	calls  []string
 	result string
 }
 
-func (f *fakeTools) run(_ context.Context, name string, _ map[string]any) (string, bool) {
+func (f *fakeTools) ChatTools(context.Context) ([]mcp.Tool, error) {
+	return []mcp.Tool{
+		mcp.NewTool("list_prefixes", mcp.WithDescription("List prefixes.")),
+		mcp.NewTool("search_by_label", mcp.WithDescription("Search labels."),
+			mcp.WithString("text", mcp.Required(), mcp.Description("Search text.")),
+			mcp.WithNumber("limit", mcp.DefaultNumber(50))),
+	}, nil
+}
+
+func (f *fakeTools) ChatCall(_ context.Context, name string, _ map[string]any) (string, bool) {
 	f.calls = append(f.calls, name)
 	return f.result, false
+}
+
+func testDecls(t *testing.T) []toolDecl {
+	t.Helper()
+	d, err := toolDecls(context.Background(), &fakeTools{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return d
 }
 
 func ask(t *testing.T, ad adapter, p startParams, tools *fakeTools) (string, usage, error) {
 	t.Helper()
 	if p.tools == nil {
-		p.tools = toolDecls()
+		p.tools = testDecls(t)
 	}
-	return runLoop(context.Background(), ad.start(p), tools.run)
+	return runLoop(context.Background(), ad.start(p), tools.ChatCall)
 }
 
 func TestAnthropicRunsTheToolLoop(t *testing.T) {
@@ -122,8 +142,8 @@ func TestAnthropicRunsTheToolLoop(t *testing.T) {
 	if eff := first["output_config"].(map[string]any)["effort"]; eff != "medium" {
 		t.Errorf("effort = %v", eff)
 	}
-	if tools := first["tools"].([]any); len(tools) != len(toolDecls()) {
-		t.Errorf("%d tools offered, want %d", len(tools), len(toolDecls()))
+	if tools := first["tools"].([]any); len(tools) != len(testDecls(t)) {
+		t.Errorf("%d tools offered, want %d", len(tools), len(testDecls(t)))
 	}
 	// The second request carries the assistant's tool_use and our tool_result.
 	msgs := f.bodies[1]["messages"].([]any)
@@ -220,7 +240,7 @@ func ownKey(key string) func() CredentialsFunc {
 // instance has no Gemini key.
 func TestHandlerUsesTheCallersKey(t *testing.T) {
 	f := newFakeAnthropic(t)
-	h := &handler{app: &config.ApplicationConfig{}, ai: chatConfig(""), run: (&fakeTools{}).run, creds: ownKey("sk-own")}
+	h := &handler{app: &config.ApplicationConfig{}, ai: chatConfig(""), tools: &fakeTools{}, creds: ownKey("sk-own")}
 	rec := postChat(t, h.serve)
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "[A](/resource?iri=") {
 		t.Fatalf("own key: %d %s", rec.Code, rec.Body.String())
@@ -229,7 +249,7 @@ func TestHandlerUsesTheCallersKey(t *testing.T) {
 		t.Errorf("model %v, key %q", f.bodies[0]["model"], f.keys[0])
 	}
 
-	h = &handler{app: &config.ApplicationConfig{}, ai: chatConfig(""), run: (&fakeTools{}).run}
+	h = &handler{app: &config.ApplicationConfig{}, ai: chatConfig(""), tools: &fakeTools{}}
 	if rec := postChat(t, h.serve); rec.Code != http.StatusServiceUnavailable {
 		t.Errorf("no instance model and no own key: %d", rec.Code)
 	}
@@ -238,7 +258,7 @@ func TestHandlerUsesTheCallersKey(t *testing.T) {
 func TestHandlerRejectedOwnKeyIsNamed(t *testing.T) {
 	f := newFakeAnthropic(t)
 	f.status = http.StatusUnauthorized
-	h := &handler{app: &config.ApplicationConfig{}, ai: chatConfig(""), run: (&fakeTools{}).run, creds: ownKey("bad")}
+	h := &handler{app: &config.ApplicationConfig{}, ai: chatConfig(""), tools: &fakeTools{}, creds: ownKey("bad")}
 	rec := postChat(t, h.serve)
 	if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "Your API key for Claude Haiku was rejected") {
 		t.Errorf("%d %s", rec.Code, rec.Body.String())
@@ -257,5 +277,24 @@ func TestCapToolResult(t *testing.T) {
 	}
 	if !strings.HasPrefix(out, "é") || strings.Contains(out[:maxToolResult-1], "�") {
 		t.Error("cut must fall on a rune boundary")
+	}
+}
+
+func TestToolDeclsFromTheMCPServer(t *testing.T) {
+	d := testDecls(t)
+	if len(d) != 2 || d[0].name != "list_prefixes" {
+		t.Fatalf("decls = %+v", d)
+	}
+	if d[0].schema["type"] != "object" || d[0].schema["properties"] == nil {
+		t.Errorf("a tool without parameters still needs an object schema: %v", d[0].schema)
+	}
+	props := d[1].schema["properties"].(map[string]any)
+	if props["text"].(map[string]any)["type"] != "string" || d[1].schema["required"].([]any)[0] != "text" {
+		t.Errorf("schema = %v", d[1].schema)
+	}
+	// Gemini's native API rejects keywords such as "default".
+	g := geminiSchema(d[1].schema)
+	if _, ok := g["properties"].(map[string]any)["limit"].(map[string]any)["default"]; ok {
+		t.Errorf("gemini schema kept default: %v", g)
 	}
 }

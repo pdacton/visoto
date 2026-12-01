@@ -24,7 +24,25 @@ const (
 	Admin Action = "admin"
 	// SignedIn needs some account but no store right: sharing a graph layout.
 	SignedIn Action = "signed-in"
+	// ExternalAI sends a store's data to an outside AI provider: asked, in
+	// addition to the tool's own action, when the chat runs an MCP tool
+	// (AG-27). Never a route action.
+	ExternalAI Action = "external-ai"
 )
+
+type externalAIKey struct{}
+
+// WithExternalAI marks ctx as a call whose results go to an outside AI
+// provider (the chat's tool calls).
+func WithExternalAI(ctx context.Context) context.Context {
+	return context.WithValue(ctx, externalAIKey{}, true)
+}
+
+// IsExternalAI reports whether ctx was marked by WithExternalAI.
+func IsExternalAI(ctx context.Context) bool {
+	v, _ := ctx.Value(externalAIKey{}).(bool)
+	return v
+}
 
 // Request is one access decision: Action on Store (an endpoint slug; "" for an
 // endpoint that is not configured), optionally narrowed to one resource IRI.

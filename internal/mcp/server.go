@@ -29,7 +29,7 @@ Linking: tool results include visoto_link / <variable>_visoto_link URLs pointing
 //
 // iconPNG, when non-empty, is announced as the server icon (MCP 2025-11-25
 // serverInfo.icons) so clients can show it next to the connector.
-func NewServer(cfg *config.Config, preprocessor *sparql.Preprocessor, classStats *classstats.Collector, authz func() access.Authorizer, iconPNG []byte) http.Handler {
+func NewServer(cfg *config.Config, preprocessor *sparql.Preprocessor, classStats *classstats.Collector, authz func() access.Authorizer, iconPNG []byte) *Server {
 	tc := &toolContext{
 		preprocessor: preprocessor,
 		cfg:          cfg,
@@ -301,5 +301,5 @@ func NewServer(cfg *config.Config, preprocessor *sparql.Preprocessor, classStats
 		_, _ = w.Write([]byte("ok"))
 	})
 
-	return mux
+	return &Server{mux: mux, mcp: mcpServer}
 }
