@@ -191,24 +191,10 @@
       endpoint: selectedSlug
     };
 
-    // Call API
-    fetch('/api/chat', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify(requestData)
-    })
-    .then(response => {
-      // Check if it's a service unavailable error (API key not configured)
-      if (response.status === 503) {
-        hideLoadingIndicator();
-        showConfigurationMessage();
-        // Return a rejected promise to skip the next .then() block
-        return Promise.reject(new Error('Service not configured'));
-      }
-      return response.json();
-    })
+    // Call the API one step at a time (one model turn plus its tools): while
+    // the model works, the server answers status "working" with the tools it
+    // ran and a signed state to post back.
+    runPrompt(requestData)
     .then(data => {
       hideLoadingIndicator();
 
@@ -234,6 +220,46 @@
       if (chatSend) chatSend.disabled = false;
       if (chatInput) chatInput.focus();
     });
+  }
+
+  function postChat(body) {
+    return fetch('/api/chat', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body)
+    }).then(response => {
+      // Service unavailable: no model configured.
+      if (response.status === 503) {
+        hideLoadingIndicator();
+        showConfigurationMessage();
+        return Promise.reject(new Error('Service not configured'));
+      }
+      return response.json();
+    });
+  }
+
+  function runPrompt(body) {
+    return postChat(body).then(data => {
+      if (data.status === 'working' && data.state) {
+        showProgress(data.progress || []);
+        return runPrompt({ state: data.state });
+      }
+      return data;
+    });
+  }
+
+  // One line per tool the model ran, under the spinner (AG-38).
+  function showProgress(tools) {
+    const loading = document.getElementById('chat-loading');
+    if (!loading) return;
+    const bubble = loading.querySelector('.chat-bubble') || loading;
+    tools.forEach(name => {
+      const line = document.createElement('div');
+      line.className = 'small text-muted chat-progress';
+      line.textContent = vsT('js.chat.progress', 'Using {tool}…').replace('{tool}', String(name).replace(/_/g, ' '));
+      bubble.appendChild(line);
+    });
+    scrollToBottom();
   }
 
   function addUserMessage(content) {

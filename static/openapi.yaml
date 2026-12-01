@@ -1213,8 +1213,18 @@ paths:
   /api/chat:
     post:
       tags: [Chat]
-      summary: Ask the resource assistant
-      description: Sends the message and history to Gemini, which may call Visoto's own MCP tools before answering.
+      summary: Ask the resource assistant (one step)
+      description: |
+        Runs one **step** of a prompt: one model turn plus the Visoto MCP tools
+        it asks for, run with the caller's rights. While the model is still
+        working the response has `status: working`, the tools it ran
+        (`progress`) and a signed `state` token; post `{"state": …}` back for
+        the next step until `status: done`. At most 5 steps per prompt; a state
+        expires after 10 minutes. The server keeps no conversation.
+
+        The model is the configured default, or — with the caller's own
+        Anthropic key (commercial edition) — the first Anthropic model whose
+        provider allows own keys.
       operationId: chat
       requestBody:
         required: true
@@ -1232,18 +1242,28 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ChatResponse" }
+        "409":
+          description: The state token is invalid, expired, or no longer matches the caller, model or key — ask again.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ChatResponse" }
+        "422":
+          description: The model declined to answer.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ChatResponse" }
         "429":
           description: Model rate limit reached.
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ChatResponse" }
         "500":
-          description: Model call failed.
+          description: Model call failed, or no answer within the step limit.
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ChatResponse" }
         "503":
-          description: No Gemini API key configured.
+          description: No model configured, or the instance's provider key does not work.
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ChatResponse" }
@@ -1746,8 +1766,11 @@ components:
 
     ChatRequest:
       type: object
-      required: [message]
+      description: A prompt's first step carries `message` and the context; later steps carry only `state`.
       properties:
+        state:
+          type: string
+          description: The previous step's signed state token; continues that prompt.
         resourceIRI: { type: string }
         message: { type: string }
         history:
@@ -1768,5 +1791,11 @@ components:
     ChatResponse:
       type: object
       properties:
-        response: { type: string }
+        status: { type: string, enum: [working, done] }
+        response: { type: string, description: "done: the answer (markdown)" }
+        state: { type: string, description: "working: post this back for the next step" }
+        progress:
+          type: array
+          items: { type: string }
+          description: "working: the tools this step ran"
         error: { type: string }

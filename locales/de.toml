@@ -1067,6 +1067,7 @@
 # ── Stragglers ────────────────────────────────────────────────────
 "js.chat.intro" = "Der Chat-Assistent hilft Ihnen, RDF-Ressourcen zu verstehen."
 "js.chat.noResource" = "Öffnen Sie eine Ressourcenseite, um den Chat zu starten!"
+"js.chat.progress" = "Verwende {tool}…"
 "js.chat.title" = "Ressourcen-Assistent"
 "page.health.companiesThatMarketVitalMedicines" = "Unternehmen, die in der Schweiz lebenswichtige Humanarzneimittel vertreiben, sind gesetzlich verpflichtet, Versorgungsstörungen dem Bundesamt für wirtschaftliche Landesversorgung zu melden. Der Graph verwandelt diese Meldungen in eine fortlaufende Reihe täglicher Momentaufnahmen: Eine Beobachtung ist <em>ein Arzneimittel an einem Tag</em>, mit seinem <abbr title=\"{{.atcTitle}}\">ATC-Code</abbr>, der Packungskennung (GTIN), dem Beginn der Störung, dem erwarteten Ende und einer Empfehlung für Verschreibende. Um die Lage <em>heute</em> zu sehen, liest man die jüngste Momentaufnahme — genau das tun die Tabellen unten. Ein begleitender Cube verfolgt lediglich die täglichen Gesamtzahlen offener und geschlossener Störungen über die Zeit."
 "page.home.subtitle" = "Willkommen bei visoto, dem adaptiven Wissensgraph-Explorer."

@@ -15,6 +15,7 @@
 "js.bookmarks.dragHint" = "Drag to bookmark or graph"
 "js.chat.intro" = "The chat assistant helps you understand RDF resources."
 "js.chat.noResource" = "Navigate to a resource page to start chatting!"
+"js.chat.progress" = "Using {tool}…"
 "js.chat.title" = "Resource Assistant"
 "js.facet.contains" = "contains…"
 "js.facet.failedToLoad" = "Failed to load"

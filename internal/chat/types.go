@@ -10,6 +10,9 @@ type ChatRequest struct {
 	// Endpoint is the slug of the active endpoint. The handler resolves it
 	// against the config; an endpoint URL never comes from the browser.
 	Endpoint string `json:"endpoint"`
+	// State continues a prompt: the signed token of the previous step's
+	// "working" response. Empty on a prompt's first step.
+	State string `json:"state,omitempty"`
 
 	endpointName string // resolved from Endpoint by the handler
 }
@@ -21,9 +24,13 @@ type Message struct {
 }
 
 // ChatResponse represents the API response sent back to the frontend
+// Status is "working" (post State back for the next step) or "done".
 type ChatResponse struct {
-	Response string `json:"response"`        // LLM-generated response
-	Error    string `json:"error,omitempty"` // error message if any
+	Status   string   `json:"status,omitempty"`
+	Response string   `json:"response,omitempty"` // done: the answer
+	State    string   `json:"state,omitempty"`    // working: the signed state token
+	Progress []string `json:"progress,omitempty"` // working: tools this step ran
+	Error    string   `json:"error,omitempty"`
 }
 
 // --- Gemini API types ---

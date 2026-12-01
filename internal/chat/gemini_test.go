@@ -9,8 +9,6 @@ import (
 	"strings"
 	"sync"
 	"testing"
-
-	"github.com/pdacton/visoto/internal/config"
 )
 
 // fakeGemini answers generateContent: a function call first, then text.
@@ -104,7 +102,7 @@ func TestGeminiRateLimit(t *testing.T) {
 // key problem is not blamed on the visitor.
 func TestHandlerUsesTheDefaultModel(t *testing.T) {
 	f := newFakeGemini(t)
-	h := &handler{app: &config.ApplicationConfig{}, ai: chatConfig("g-instance"), tools: &fakeTools{}}
+	h := newHandler(chatConfig("g-instance"), nil)
 	rec := postChat(t, h.serve)
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "There are 1234.") {
 		t.Fatalf("%d %s", rec.Code, rec.Body.String())

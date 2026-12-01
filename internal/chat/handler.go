@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/pdacton/visoto/internal/config"
@@ -31,7 +32,7 @@ type CredentialsFunc func(ctx context.Context) (Credentials, bool)
 // Transitional (roadmap 1.2): which model answers is decided here until the
 // model picker and the ChatGate extension point take over (1.6).
 func Handler(app *config.ApplicationConfig, ai *config.AIConfig, tools ToolHost, creds func() CredentialsFunc) gin.HandlerFunc {
-	h := &handler{app: app, ai: ai, tools: tools, creds: creds}
+	h := &handler{app: app, ai: ai, tools: tools, creds: creds, sign: newSigner(), now: time.Now}
 	return h.serve
 }
 
@@ -40,6 +41,11 @@ type handler struct {
 	ai    *config.AIConfig
 	tools ToolHost
 	creds func() CredentialsFunc
+	sign  signer
+	now   func() time.Time
+	// subject names the caller for the state token, "" when anonymous or
+	// unknown (set by the ChatGate, roadmap 1.6).
+	subject func(ctx context.Context) string
 }
 
 // choice is the model that answers a request and the key that pays.
@@ -73,10 +79,21 @@ func (h *handler) pick(ctx context.Context) (choice, bool) {
 	return choice{}, false
 }
 
+// serve runs one step of a prompt (architecture §4): one model turn plus the
+// tools it asked for. The browser posts again with the returned state until
+// the status is "done".
 func (h *handler) serve(c *gin.Context) {
 	log := logger.Get()
+	ctx := c.Request.Context()
 
-	ch, ok := h.pick(c.Request.Context())
+	var req ChatRequest
+	if err := c.BindJSON(&req); err != nil {
+		log.Error("invalid chat request", slog.String("error", err.Error()))
+		c.JSON(http.StatusBadRequest, ChatResponse{Error: "Invalid request format"})
+		return
+	}
+
+	ch, ok := h.pick(ctx)
 	if !ok {
 		log.Error("chat: no model configured (no [ai] default and no gemini_api_key)")
 		c.JSON(http.StatusServiceUnavailable, ChatResponse{Error: "Chat service is not configured"})
@@ -88,13 +105,78 @@ func (h *handler) serve(c *gin.Context) {
 		c.JSON(http.StatusServiceUnavailable, ChatResponse{Error: "Chat service is not configured"})
 		return
 	}
+	p := startParams{baseURL: ch.provider.BaseURL, model: ch.model.APIModel, key: ch.key}
+	subject := ""
+	if h.subject != nil {
+		subject = h.subject(ctx)
+	}
 
-	var req ChatRequest
-	if err := c.BindJSON(&req); err != nil {
-		log.Error("invalid chat request", slog.String("error", err.Error()))
-		c.JSON(http.StatusBadRequest, ChatResponse{Error: "Invalid request format"})
+	var (
+		conv conversation
+		st   stepState
+		err  error
+	)
+	if req.State == "" {
+		conv, err = h.begin(c, req, p, ch, ad)
+		if err != nil {
+			return // begin answered
+		}
+		st = stepState{Model: ch.model.ID, Own: ch.own, Subject: subject}
+	} else {
+		st, err = h.sign.open(req.State, h.now())
+		// The model, whose key pays and the caller must be what they were when
+		// the prompt began; a change (key removed, premium lost, signed out)
+		// ends the prompt rather than continuing on other terms.
+		if err == nil && (st.Model != ch.model.ID || st.Own != ch.own || st.Subject != subject) {
+			err = errStateInvalid
+		}
+		if err == nil {
+			conv, err = ad.resume(p, st.Conv)
+		}
+		if err != nil {
+			log.Info("chat: state refused", slog.String("error", err.Error()))
+			c.JSON(http.StatusConflict, ChatResponse{Error: "This answer could not be continued. Please ask again."})
+			return
+		}
+	}
+
+	r, err := step(ctx, conv, h.tools.ChatCall)
+	st.Step++
+	st.In += r.usage.input
+	st.Out += r.usage.output
+	if err == nil && !r.done && st.Step >= maxAgenticIterations {
+		err = providerError(CodeProvider, "no final response within %d model turns", maxAgenticIterations)
+	}
+	if err != nil || r.done {
+		log.Info("chat request",
+			slog.String("model", ch.model.ID), slog.Bool("ownKey", ch.own), slog.Int("steps", st.Step),
+			slog.Int("inputTokens", st.In), slog.Int("outputTokens", st.Out),
+			slog.String("result", resultCode(err)))
+	}
+	if err != nil {
+		h.fail(c, ch, err)
 		return
 	}
+	if r.done {
+		c.JSON(http.StatusOK, ChatResponse{Status: "done", Response: r.answer})
+		return
+	}
+
+	st.Expires = h.now().Add(stateTTL).Unix()
+	if st.Conv, err = conv.state(); err == nil {
+		var token string
+		if token, err = h.sign.seal(st); err == nil {
+			c.JSON(http.StatusOK, ChatResponse{Status: "working", State: token, Progress: r.progress})
+			return
+		}
+	}
+	log.Error("chat: cannot seal state", slog.String("error", err.Error()))
+	c.JSON(http.StatusInternalServerError, ChatResponse{Error: "Failed to generate response. Please try again."})
+}
+
+// begin starts a prompt: the system prompt from the request's endpoint and
+// resource data, the history, and the tools. On failure it has answered.
+func (h *handler) begin(c *gin.Context, req ChatRequest, p startParams, ch choice, ad adapter) (conversation, error) {
 	ep := h.app.GetEndpointBySlug(req.Endpoint)
 	if ep == nil {
 		ep = h.app.DefaultEndpoint()
@@ -105,35 +187,19 @@ func (h *handler) serve(c *gin.Context) {
 	dataJSON, err := marshalData(req.Data)
 	if err != nil {
 		c.JSON(http.StatusBadRequest, ChatResponse{Error: "Invalid request format"})
-		return
+		return nil, err
 	}
-
-	p := startParams{
-		baseURL: ch.provider.BaseURL,
-		model:   ch.model.APIModel,
-		key:     ch.key,
-		system:  buildSystemPrompt(req.AcceptLanguage, req.endpointName, dataJSON),
-		history: req.History,
-		prompt:  req.Message,
-	}
+	p.system = buildSystemPrompt(req.AcceptLanguage, req.endpointName, dataJSON)
+	p.history = req.History
+	p.prompt = req.Message
 	if ch.model.UsesTools() {
 		if p.tools, err = toolDecls(c.Request.Context(), h.tools); err != nil {
-			log.Error("chat: cannot list MCP tools", slog.String("error", err.Error()))
+			logger.Get().Error("chat: cannot list MCP tools", slog.String("error", err.Error()))
 			c.JSON(http.StatusServiceUnavailable, ChatResponse{Error: "Chat service is not configured"})
-			return
+			return nil, err
 		}
 	}
-
-	answer, used, err := runLoop(c.Request.Context(), ad.start(p), h.tools.ChatCall)
-	log.Info("chat request",
-		slog.String("model", ch.model.ID), slog.Bool("ownKey", ch.own),
-		slog.Int("inputTokens", used.input), slog.Int("outputTokens", used.output),
-		slog.String("result", resultCode(err)))
-	if err != nil {
-		h.fail(c, ch, err)
-		return
-	}
-	c.JSON(http.StatusOK, ChatResponse{Response: answer})
+	return ad.start(p), nil
 }
 
 func resultCode(err error) string {

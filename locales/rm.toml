@@ -40,6 +40,7 @@
 "js.lazyTree.loadMore" = "Ils emprims {n} vegnan mussads — sviluppar vinavant per chargiar dapli."
 "js.lazyTree.showingNofM" = "{n} da blers vegnan mussads."
 "js.lazyTree.localFilter" = "Mo ils nuds chargiads vegnan filtrads. Tippar {n} caracters per tschertgar en tut la hierarchia."
+"js.chat.progress" = "Utilisaziun da {tool}…"
 "js.lazyTree.localFilterOnly" = "La tschertga cumpiglia mo ils nuds chargiads."
 "js.lazyTree.searching" = "Tschertgar…"
 "js.lazyTree.searchFailed" = "La tschertga è fallida."

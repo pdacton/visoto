@@ -2,6 +2,7 @@ package chat
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -19,6 +20,9 @@ import (
 // adapter starts a conversation: one in-flight prompt on one model.
 type adapter interface {
 	start(p startParams) conversation
+	// resume rebuilds a conversation from its state(); p supplies what is not
+	// in the state and may differ per step (model name, key, base URL).
+	resume(p startParams, state json.RawMessage) (conversation, error)
 	// testKey checks a key with a free call (listing the models), so a bad
 	// key is caught when it is saved, not at the first question (AG-26).
 	testKey(ctx context.Context, baseURL, key string) error
@@ -41,6 +45,9 @@ type startParams struct {
 type conversation interface {
 	turn(ctx context.Context) (turn, error)
 	addResults(results []toolResult)
+	// state is everything needed to resume: the provider's message list as
+	// it stands, system prompt and tools included.
+	state() (json.RawMessage, error)
 }
 
 // turn is one model call's outcome.
@@ -136,33 +143,39 @@ func capToolResult(s string) string {
 	return s[:cut] + fmt.Sprintf("\n[truncated: the tool returned %d bytes, only the first %d are shown — narrow the query]", len(s), cut)
 }
 
-// toolRunner executes one tool call; the loop never sees how.
+// toolRunner executes one tool call; a step never sees how.
 type toolRunner func(ctx context.Context, name string, args map[string]any) (content string, isError bool)
 
-// runLoop drives conv until the model answers in text or the iteration cap
-// is reached, executing the tool calls of every turn in between.
-func runLoop(ctx context.Context, conv conversation, run toolRunner) (string, usage, error) {
-	log := logger.Get()
-	var total usage
-	for i := range maxAgenticIterations {
-		t, err := conv.turn(ctx)
-		if err != nil {
-			return "", total, err
-		}
-		total.add(t.usage)
-		if len(t.toolCalls) == 0 {
-			if t.text == "" {
-				return "", total, providerError(CodeProvider, "empty response after %d iteration(s)", i+1)
-			}
-			return transformIRIsToLinks(convertHTMLLinksToMarkdown(t.text)), total, nil
-		}
-		results := make([]toolResult, 0, len(t.toolCalls))
-		for _, call := range t.toolCalls {
-			log.Debug("calling MCP tool", slog.String("tool", call.name), slog.Int("iteration", i+1))
-			content, isError := run(ctx, call.name, call.args)
-			results = append(results, toolResult{call: call, content: capToolResult(content), isError: isError})
-		}
-		conv.addResults(results)
+// stepResult is one model turn's outcome for the browser (architecture §4).
+type stepResult struct {
+	done     bool
+	answer   string   // done: the post-processed answer
+	progress []string // not done: the tools this turn ran, for the progress lines
+	usage    usage
+}
+
+// step runs one model turn on conv and, when the model asks for tools, runs
+// them and adds their results — the unit of work of one /api/chat request.
+func step(ctx context.Context, conv conversation, run toolRunner) (stepResult, error) {
+	t, err := conv.turn(ctx)
+	if err != nil {
+		return stepResult{}, err
 	}
-	return "", total, providerError(CodeProvider, "no final response within %d iterations", maxAgenticIterations)
+	r := stepResult{usage: t.usage}
+	if len(t.toolCalls) == 0 {
+		if t.text == "" {
+			return r, providerError(CodeProvider, "empty response")
+		}
+		r.done, r.answer = true, transformIRIsToLinks(convertHTMLLinksToMarkdown(t.text))
+		return r, nil
+	}
+	results := make([]toolResult, 0, len(t.toolCalls))
+	for _, call := range t.toolCalls {
+		logger.Get().Debug("calling MCP tool", slog.String("tool", call.name))
+		content, isError := run(ctx, call.name, call.args)
+		results = append(results, toolResult{call: call, content: capToolResult(content), isError: isError})
+		r.progress = append(r.progress, call.name)
+	}
+	conv.addResults(results)
+	return r, nil
 }

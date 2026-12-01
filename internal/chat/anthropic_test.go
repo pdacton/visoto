@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/mark3labs/mcp-go/mcp"
@@ -103,12 +104,30 @@ func testDecls(t *testing.T) []toolDecl {
 	return d
 }
 
+// ask runs a prompt step by step the way the handler does, saving and
+// resuming the conversation between steps, as the browser round trip would.
 func ask(t *testing.T, ad adapter, p startParams, tools *fakeTools) (string, usage, error) {
 	t.Helper()
 	if p.tools == nil {
 		p.tools = testDecls(t)
 	}
-	return runLoop(context.Background(), ad.start(p), tools.ChatCall)
+	conv := ad.start(p)
+	var total usage
+	for range maxAgenticIterations {
+		r, err := step(context.Background(), conv, tools.ChatCall)
+		total.add(r.usage)
+		if err != nil || r.done {
+			return r.answer, total, err
+		}
+		state, err := conv.state()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if conv, err = ad.resume(p, state); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return "", total, providerError(CodeProvider, "too many steps")
 }
 
 func TestAnthropicRunsTheToolLoop(t *testing.T) {
@@ -218,14 +237,31 @@ func chatConfig(geminiKey string) *config.AIConfig {
 	return ai
 }
 
+func newHandler(ai *config.AIConfig, creds func() CredentialsFunc) *handler {
+	return &handler{app: &config.ApplicationConfig{}, ai: ai, tools: &fakeTools{}, creds: creds, sign: newSigner(), now: time.Now}
+}
+
+// postChat posts a prompt and follows the state tokens until the answer (or
+// an error), as chat.js does; it returns the last response.
 func postChat(t *testing.T, h gin.HandlerFunc) *httptest.ResponseRecorder {
 	t.Helper()
 	gin.SetMode(gin.TestMode)
 	r := gin.New()
 	r.POST("/chat", h)
-	rec := httptest.NewRecorder()
-	r.ServeHTTP(rec, httptest.NewRequest("POST", "/chat", strings.NewReader(`{"message":"q"}`)))
-	return rec
+	body := `{"message":"q"}`
+	for range maxAgenticIterations + 1 {
+		rec := httptest.NewRecorder()
+		r.ServeHTTP(rec, httptest.NewRequest("POST", "/chat", strings.NewReader(body)))
+		var resp ChatResponse
+		_ = json.Unmarshal(rec.Body.Bytes(), &resp)
+		if resp.Status != "working" {
+			return rec
+		}
+		b, _ := json.Marshal(ChatRequest{State: resp.State})
+		body = string(b)
+	}
+	t.Fatal("no answer within the step cap")
+	return nil
 }
 
 func ownKey(key string) func() CredentialsFunc {
@@ -240,7 +276,7 @@ func ownKey(key string) func() CredentialsFunc {
 // instance has no Gemini key.
 func TestHandlerUsesTheCallersKey(t *testing.T) {
 	f := newFakeAnthropic(t)
-	h := &handler{app: &config.ApplicationConfig{}, ai: chatConfig(""), tools: &fakeTools{}, creds: ownKey("sk-own")}
+	h := newHandler(chatConfig(""), ownKey("sk-own"))
 	rec := postChat(t, h.serve)
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "[A](/resource?iri=") {
 		t.Fatalf("own key: %d %s", rec.Code, rec.Body.String())
@@ -249,7 +285,7 @@ func TestHandlerUsesTheCallersKey(t *testing.T) {
 		t.Errorf("model %v, key %q", f.bodies[0]["model"], f.keys[0])
 	}
 
-	h = &handler{app: &config.ApplicationConfig{}, ai: chatConfig(""), tools: &fakeTools{}}
+	h = newHandler(chatConfig(""), nil)
 	if rec := postChat(t, h.serve); rec.Code != http.StatusServiceUnavailable {
 		t.Errorf("no instance model and no own key: %d", rec.Code)
 	}
@@ -258,7 +294,7 @@ func TestHandlerUsesTheCallersKey(t *testing.T) {
 func TestHandlerRejectedOwnKeyIsNamed(t *testing.T) {
 	f := newFakeAnthropic(t)
 	f.status = http.StatusUnauthorized
-	h := &handler{app: &config.ApplicationConfig{}, ai: chatConfig(""), tools: &fakeTools{}, creds: ownKey("bad")}
+	h := newHandler(chatConfig(""), ownKey("bad"))
 	rec := postChat(t, h.serve)
 	if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "Your API key for Claude Haiku was rejected") {
 		t.Errorf("%d %s", rec.Code, rec.Body.String())

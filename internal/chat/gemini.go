@@ -98,6 +98,23 @@ type geminiConversation struct {
 	tools    []geminiTool
 }
 
+type geminiState struct {
+	Contents []geminiContent `json:"contents"`
+	Tools    []geminiTool    `json:"tools,omitempty"`
+}
+
+func (c *geminiConversation) state() (json.RawMessage, error) {
+	return json.Marshal(geminiState{Contents: c.contents, Tools: c.tools})
+}
+
+func (geminiAdapter) resume(p startParams, state json.RawMessage) (conversation, error) {
+	var st geminiState
+	if err := json.Unmarshal(state, &st); err != nil {
+		return nil, err
+	}
+	return &geminiConversation{p: p, contents: st.Contents, tools: st.Tools}, nil
+}
+
 func (c *geminiConversation) turn(ctx context.Context) (turn, error) {
 	body := geminiRequest{Contents: c.contents, Tools: c.tools}
 	if len(c.tools) > 0 {

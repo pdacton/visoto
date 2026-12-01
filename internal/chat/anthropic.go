@@ -115,6 +115,17 @@ func (anthropicAdapter) start(p startParams) conversation {
 	return c
 }
 
+func (anthropicAdapter) resume(p startParams, state json.RawMessage) (conversation, error) {
+	c := &anthropicConversation{p: p}
+	if err := json.Unmarshal(state, &c.body); err != nil {
+		return nil, err
+	}
+	c.body.Model = p.model
+	return c, nil
+}
+
+func (c *anthropicConversation) state() (json.RawMessage, error) { return json.Marshal(c.body) }
+
 type anthropicConversation struct {
 	p    startParams
 	body anthropicRequest

@@ -99,6 +99,17 @@ type openaiConversation struct {
 	body openaiRequest
 }
 
+func (c *openaiConversation) state() (json.RawMessage, error) { return json.Marshal(c.body) }
+
+func (openaiAdapter) resume(p startParams, state json.RawMessage) (conversation, error) {
+	c := &openaiConversation{p: p}
+	if err := json.Unmarshal(state, &c.body); err != nil {
+		return nil, err
+	}
+	c.body.Model = p.model
+	return c, nil
+}
+
 func (c *openaiConversation) turn(ctx context.Context) (turn, error) {
 	payload, err := json.Marshal(c.body)
 	if err != nil {
