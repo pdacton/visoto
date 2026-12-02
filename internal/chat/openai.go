@@ -111,6 +111,10 @@ func (openaiAdapter) resume(p startParams, state json.RawMessage) (conversation,
 }
 
 func (c *openaiConversation) turn(ctx context.Context) (turn, error) {
+	return c.guardedTurn(ctx)
+}
+
+func (c *openaiConversation) once(ctx context.Context) (turn, error) {
 	payload, err := json.Marshal(c.body)
 	if err != nil {
 		return turn{}, err

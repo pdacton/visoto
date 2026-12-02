@@ -38,7 +38,7 @@ func TestLiveOpenAIAdapterOnGemini(t *testing.T) {
 	}
 }
 
-//	VISOTO_LIVE_AI=1 INFOMANIAK_PRODUCT_ID=… INFOMANIAK_API_KEY=… go test ./internal/chat -run Live -v
+// VISOTO_LIVE_AI=1 INFOMANIAK_PRODUCT_ID=… INFOMANIAK_API_KEY=… go test ./internal/chat -run Live -v
 func TestLiveOpenAIAdapterOnApertus(t *testing.T) {
 	product, key := os.Getenv("INFOMANIAK_PRODUCT_ID"), os.Getenv("INFOMANIAK_API_KEY")
 	if os.Getenv("VISOTO_LIVE_AI") != "1" || product == "" || key == "" {
