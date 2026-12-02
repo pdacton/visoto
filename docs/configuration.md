@@ -399,7 +399,7 @@ edition) runs Claude Opus.
 
 | Field | Type | Default | Description |
 |---|---|---|---|
-| `adapter` | string | — | Wire format: `anthropic` (Messages API), `openai` (OpenAI-compatible Chat Completions — OpenAI, Mistral, Infomaniak, self-hosted vLLM, …) or `gemini` (Gemini's native API). |
+| `adapter` | string | — | Wire format: `anthropic` (Messages API), `openai-responses` (OpenAI's Responses API — use it for OpenAI's own models: Chat Completions refuses tools on reasoning models), `openai` (OpenAI-compatible Chat Completions — Mistral, Infomaniak, self-hosted vLLM, …) or `gemini` (Gemini's native API). |
 | `base_url` | string | provider's API | API root, e.g. `https://api.openai.com/v1`. **Required** for `openai`. |
 | `key` | string | — | Instance key, usually `"${ENV_VAR}"`. Needed only if an `instance` model uses this provider. Never serialized. |
 | `byo` | bool | `false` | Users may store their own key for this provider (commercial edition; ignored by the open-source build). |
@@ -433,9 +433,8 @@ adapter = "anthropic"
 byo     = true
 
 [ai.providers.openai]
-adapter  = "openai"
-base_url = "https://api.openai.com/v1"
-byo      = true
+adapter = "openai-responses"
+byo     = true
 
 [[ai.models]]
 id        = "gemini-flash"

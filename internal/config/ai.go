@@ -30,9 +30,10 @@ type AIConfig struct {
 
 // AIProvider is one AI API, addressed by its key in [ai.providers.<name>].
 type AIProvider struct {
-	// Adapter is the wire format: "anthropic" (Messages API), "openai"
-	// (OpenAI-compatible Chat Completions: OpenAI, Mistral, Infomaniak, …) or
-	// "gemini" (Gemini's native API).
+	// Adapter is the wire format: "anthropic" (Messages API),
+	// "openai-responses" (OpenAI's Responses API, for OpenAI's own models),
+	// "openai" (OpenAI-compatible Chat Completions: Mistral, Infomaniak,
+	// vLLM, …) or "gemini" (Gemini's native API).
 	Adapter string `toml:"adapter"`
 	// BaseURL is the API root, e.g. https://api.openai.com/v1. Required for
 	// "openai"; the other adapters default to their provider's public API.
@@ -66,7 +67,10 @@ func (m AIModel) UsesTools() bool { return m.Tools == nil || *m.Tools }
 const (
 	AdapterAnthropic = "anthropic"
 	AdapterOpenAI    = "openai"
-	AdapterGemini    = "gemini"
+	// AdapterOpenAIResponses is OpenAI's Responses API: tools on reasoning
+	// models, which Chat Completions refuses.
+	AdapterOpenAIResponses = "openai-responses"
+	AdapterGemini          = "gemini"
 )
 
 // The models a config without an [ai] section gets — what the chat used
@@ -143,14 +147,14 @@ func (a *AIConfig) validate() error {
 			return fmt.Errorf("ai.providers.%s: name must be lowercase letters, digits and dashes", name)
 		}
 		switch p.Adapter {
-		case AdapterAnthropic, AdapterGemini:
+		case AdapterAnthropic, AdapterGemini, AdapterOpenAIResponses:
 		case AdapterOpenAI:
 			if p.BaseURL == "" {
 				return fmt.Errorf("ai.providers.%s: adapter \"openai\" needs a base_url", name)
 			}
 		default:
-			return fmt.Errorf("ai.providers.%s: unknown adapter %q (want %q, %q or %q)",
-				name, p.Adapter, AdapterAnthropic, AdapterOpenAI, AdapterGemini)
+			return fmt.Errorf("ai.providers.%s: unknown adapter %q (want %q, %q, %q or %q)",
+				name, p.Adapter, AdapterAnthropic, AdapterOpenAIResponses, AdapterOpenAI, AdapterGemini)
 		}
 		if p.BaseURL != "" {
 			u, err := url.Parse(p.BaseURL)

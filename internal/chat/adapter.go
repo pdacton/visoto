@@ -83,6 +83,8 @@ var adapters = map[string]adapter{
 	config.AdapterAnthropic: anthropicAdapter{},
 	config.AdapterGemini:    geminiAdapter{},
 	config.AdapterOpenAI:    openaiAdapter{},
+
+	config.AdapterOpenAIResponses: openaiResponsesAdapter{},
 }
 
 // CheckKey tests key against provider with a free call: nil when it works,

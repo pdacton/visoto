@@ -38,7 +38,7 @@ RULES:
 4. Only after tool calls also fail to return the needed data, say: "I don't have enough information to answer that question."
 5. When referring to other resources (URIs), format them ONLY as markdown links: [Label](URI) - NEVER use HTML tags
 6. IMPORTANT: Use markdown syntax for links, NOT HTML. Write [text](url) not <a href="url">text</a>
-7. Respond in the following language: %s
+7. Respond in the language the user wrote their question in. Only if that language is unclear, respond in: %s
 8. Be concise but informative - prefer 2-3 sentence answers unless more detail is requested
 9. Use the "Lol" field value for display when available (it contains the human-readable label)
 

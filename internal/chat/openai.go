@@ -11,9 +11,10 @@ import (
 )
 
 // The OpenAI-compatible adapter: Chat Completions with tool calls. Serves
-// OpenAI, Mistral, Infomaniak (Apertus), self-hosted servers such as vLLM,
-// and Gemini's OpenAI-compatible endpoint — anything speaking this wire
-// format; base_url tells them apart.
+// Mistral, Infomaniak (Apertus), self-hosted servers such as vLLM, and
+// Gemini's OpenAI-compatible endpoint — anything speaking this wire format;
+// base_url tells them apart. OpenAI's own models use the Responses adapter
+// (openai_responses.go): here they refuse tools while reasoning.
 
 const (
 	openaiTimeout = 120 * time.Second

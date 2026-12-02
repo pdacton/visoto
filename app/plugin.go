@@ -121,7 +121,7 @@ var chatGate chat.Gate
 // AIProvider is a configured AI provider that takes users' own keys.
 type AIProvider struct {
 	Name    string // the [ai.providers] name; own keys are stored under it
-	Adapter string // "anthropic", "openai" or "gemini"
+	Adapter string // "anthropic", "openai-responses", "openai" or "gemini"
 }
 
 // AIProviders lists the providers users may store their own key for
