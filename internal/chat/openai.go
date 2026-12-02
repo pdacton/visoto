@@ -40,6 +40,8 @@ type openaiRequest struct {
 	Model    string            `json:"model"`
 	Messages []json.RawMessage `json:"messages"`
 	Tools    []openaiTool      `json:"tools,omitempty"`
+	// ToolChoice is "none" on the final turn, else unset (auto).
+	ToolChoice string `json:"tool_choice,omitempty"`
 }
 
 type openaiResponse struct {
@@ -96,8 +98,17 @@ func (openaiAdapter) start(p startParams) conversation {
 }
 
 type openaiConversation struct {
-	p    startParams
-	body openaiRequest
+	p     startParams
+	body  openaiRequest
+	final bool // the final turn: no tool calls, so no leak guard either
+}
+
+func (c *openaiConversation) finalTurn() {
+	c.final = true
+	if len(c.body.Tools) > 0 {
+		c.body.ToolChoice = "none"
+	}
+	c.body.Messages = append(c.body.Messages, openaiMsg("user", finalTurnPrompt))
 }
 
 func (c *openaiConversation) state() (json.RawMessage, error) { return json.Marshal(c.body) }

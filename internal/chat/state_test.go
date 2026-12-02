@@ -107,29 +107,55 @@ func TestHandlerRefusesBadState(t *testing.T) {
 	}
 }
 
-// A model that asks for tools forever stops at the step cap.
+// A model that asks for tools every turn gets a final turn at the step cap:
+// tools declared but tool_choice none, and the closing prompt after the
+// tool results. A model that answers then gives the user that answer; one
+// that still calls a tool ends in an error.
 func TestHandlerStepCap(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_, _ = io.WriteString(w, `{"content":[{"type":"tool_use","id":"t","name":"list_prefixes","input":{}}],"stop_reason":"tool_use","usage":{}}`)
-	}))
-	defer srv.Close()
-	old := anthropicBaseURL
-	anthropicBaseURL = srv.URL
-	defer func() { anthropicBaseURL = old }()
-
-	h := newHandler(chatConfig(""), ownKey("sk"))
-	body := `{"message":"q","model":"claude-haiku"}`
-	for i := 1; i <= maxAgenticIterations; i++ {
-		code, resp := stepThrough(t, h, body)
-		if i < maxAgenticIterations {
-			if resp.Status != "working" {
-				t.Fatalf("step %d: %d %+v", i, code, resp)
+	for _, obeys := range []bool{true, false} {
+		var last map[string]any
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			var body map[string]any
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			last = body
+			if obeys && body["tool_choice"] != nil {
+				_, _ = io.WriteString(w, `{"content":[{"type":"text","text":"Partial answer."}],"stop_reason":"end_turn","usage":{}}`)
+				return
 			}
-			body = stateBody(resp.State)
-			continue
+			_, _ = io.WriteString(w, `{"content":[{"type":"tool_use","id":"t","name":"list_prefixes","input":{}}],"stop_reason":"tool_use","usage":{}}`)
+		}))
+		old := anthropicBaseURL
+		anthropicBaseURL = srv.URL
+
+		h := newHandler(chatConfig(""), ownKey("sk"))
+		body := `{"message":"q","model":"claude-haiku"}`
+		for i := 1; i <= maxAgenticIterations; i++ {
+			code, resp := stepThrough(t, h, body)
+			if i < maxAgenticIterations {
+				if resp.Status != "working" || last["tool_choice"] != nil {
+					t.Fatalf("step %d: %d %+v, tool_choice %v", i, code, resp, last["tool_choice"])
+				}
+				body = stateBody(resp.State)
+				continue
+			}
+			if tc, _ := last["tool_choice"].(map[string]any); tc["type"] != "none" || last["tools"] == nil {
+				t.Errorf("final turn: tool_choice %v, tools declared %v", last["tool_choice"], last["tools"] != nil)
+			}
+			msgs := last["messages"].([]any)
+			final := msgs[len(msgs)-1].(map[string]any)
+			blocks := final["content"].([]any)
+			if final["role"] != "user" || blocks[len(blocks)-1].(map[string]any)["text"] != finalTurnPrompt ||
+				blocks[0].(map[string]any)["type"] != "tool_result" {
+				t.Errorf("final user turn = %v", final)
+			}
+			switch {
+			case obeys && (code != http.StatusOK || resp.Status != "done" || resp.Response != "Partial answer."):
+				t.Errorf("obeying model at the cap: %d %+v", code, resp)
+			case !obeys && (code != http.StatusInternalServerError || resp.Error == ""):
+				t.Errorf("model still calling tools at the cap: %d %+v", code, resp)
+			}
 		}
-		if code != http.StatusInternalServerError || resp.Error == "" {
-			t.Errorf("step %d (the cap): %d %+v", i, code, resp)
-		}
+		anthropicBaseURL = old
+		srv.Close()
 	}
 }

@@ -155,6 +155,11 @@ func (h *handler) serve(c *gin.Context) {
 		}
 	}
 
+	// The last allowed step answers from what the tools found so far,
+	// rather than ending in an error while the model still wants tools.
+	if st.Step == maxAgenticIterations-1 {
+		conv.finalTurn()
+	}
 	r, err := step(ctx, conv, h.tools.ChatCall)
 	gate.Record(ctx, Usage{Model: ch.model.ID, Own: ch.own, Premium: ch.model.Premium, FirstStep: req.State == "", Input: r.usage.input, Output: r.usage.output})
 	st.Step++

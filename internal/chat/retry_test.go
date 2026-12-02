@@ -23,6 +23,7 @@ func (c *scriptedConv) turn(context.Context) (turn, error) {
 }
 func (c *scriptedConv) addResults([]toolResult)         {}
 func (c *scriptedConv) state() (json.RawMessage, error) { return nil, nil }
+func (c *scriptedConv) finalTurn()                      {}
 
 func TestStepRetriesAnOverloadedProviderOnce(t *testing.T) {
 	old := overloadRetryDelay

@@ -96,6 +96,18 @@ type geminiConversation struct {
 	p        startParams
 	contents []geminiContent
 	tools    []geminiTool
+	final    bool
+}
+
+func (c *geminiConversation) finalTurn() {
+	c.final = true
+	part := geminiPart{Text: finalTurnPrompt}
+	// The prompt joins the user turn holding the function responses.
+	if n := len(c.contents); n > 0 && c.contents[n-1].Role == "user" {
+		c.contents[n-1].Parts = append(c.contents[n-1].Parts, part)
+		return
+	}
+	c.contents = append(c.contents, geminiContent{Role: "user", Parts: []geminiPart{part}})
 }
 
 type geminiState struct {
@@ -118,7 +130,11 @@ func (geminiAdapter) resume(p startParams, state json.RawMessage) (conversation,
 func (c *geminiConversation) turn(ctx context.Context) (turn, error) {
 	body := geminiRequest{Contents: c.contents, Tools: c.tools}
 	if len(c.tools) > 0 {
-		body.ToolConfig = &geminiToolConfig{FunctionCallingConfig: geminiFunctionCallingConfig{Mode: "AUTO"}}
+		mode := "AUTO"
+		if c.final {
+			mode = "NONE"
+		}
+		body.ToolConfig = &geminiToolConfig{FunctionCallingConfig: geminiFunctionCallingConfig{Mode: mode}}
 	}
 	resp, err := c.post(ctx, body)
 	if err != nil {

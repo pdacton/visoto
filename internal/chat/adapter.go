@@ -50,7 +50,15 @@ type conversation interface {
 	// state is everything needed to resume: the provider's message list as
 	// it stands, system prompt and tools included.
 	state() (json.RawMessage, error)
+	// finalTurn makes the next turn the last: tools stay declared (the
+	// history holds calls to them) but may not be called, and the model is
+	// told to answer from what it found.
+	finalTurn()
 }
+
+// finalTurnPrompt closes a prompt that used up its tool rounds.
+const finalTurnPrompt = "You have used all tool rounds for this question. Answer now from the tool results above, " +
+	"without calling any tool. If they are not enough, say briefly what you found and what is missing."
 
 // turn is one model call's outcome.
 type turn struct {

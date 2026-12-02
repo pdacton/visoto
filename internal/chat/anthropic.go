@@ -54,6 +54,7 @@ type anthropicRequest struct {
 	System       string             `json:"system,omitempty"`
 	Messages     []anthropicMessage `json:"messages"`
 	Tools        []anthropicTool    `json:"tools,omitempty"`
+	ToolChoice   map[string]any     `json:"tool_choice,omitempty"`
 	OutputConfig map[string]any     `json:"output_config,omitempty"`
 	Fallbacks    string             `json:"fallbacks,omitempty"`
 }
@@ -129,6 +130,20 @@ func (c *anthropicConversation) state() (json.RawMessage, error) { return json.M
 type anthropicConversation struct {
 	p    startParams
 	body anthropicRequest
+}
+
+func (c *anthropicConversation) finalTurn() {
+	if len(c.body.Tools) > 0 {
+		c.body.ToolChoice = map[string]any{"type": "none"}
+	}
+	text, _ := json.Marshal(map[string]string{"type": "text", "text": finalTurnPrompt})
+	// The prompt joins the user turn holding the tool results: two user
+	// turns in a row are not allowed.
+	if n := len(c.body.Messages); n > 0 && c.body.Messages[n-1].Role == "user" {
+		c.body.Messages[n-1].Content = append(c.body.Messages[n-1].Content, text)
+		return
+	}
+	c.body.Messages = append(c.body.Messages, anthropicMessage{Role: "user", Content: []json.RawMessage{text}})
 }
 
 func (c *anthropicConversation) turn(ctx context.Context) (turn, error) {

@@ -29,7 +29,7 @@ const leakedToolCallNudge = "Your reply described or wrote out a tool call, but 
 func (c *openaiConversation) guardedTurn(ctx context.Context) (turn, error) {
 	afterResults := c.lastRole() == "tool"
 	t, err := c.once(ctx)
-	if err != nil || len(t.toolCalls) > 0 || c.recoverLeaked(&t) {
+	if err != nil || len(t.toolCalls) > 0 || c.final || c.recoverLeaked(&t) {
 		return t, err
 	}
 	if !leakedToolCall(t.text, c.p.tools) && (afterResults || !mentionsTool(t.text, c.p.tools)) {

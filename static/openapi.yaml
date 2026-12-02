@@ -1219,7 +1219,7 @@ paths:
         it asks for, run with the caller's rights. While the model is still
         working the response has `status: working`, the tools it ran
         (`progress`) and a signed `state` token; post `{"state": …}` back for
-        the next step until `status: done`. At most 5 steps per prompt; a state
+        the next step until `status: done`. At most 8 steps per prompt (the 8th answers without tools); a state
         expires after 10 minutes. The server keeps no conversation.
 
         `model` names the configured model the caller chose. If the caller may

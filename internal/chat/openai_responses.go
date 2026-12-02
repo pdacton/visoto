@@ -37,6 +37,7 @@ type responsesRequest struct {
 	Instructions string            `json:"instructions,omitempty"`
 	Input        []json.RawMessage `json:"input"`
 	Tools        []responsesTool   `json:"tools,omitempty"`
+	ToolChoice   string            `json:"tool_choice,omitempty"` // "none" on the final turn
 	Store        bool              `json:"store"`
 	Include      []string          `json:"include,omitempty"`
 }
@@ -107,6 +108,13 @@ func (openaiResponsesAdapter) resume(p startParams, state json.RawMessage) (conv
 type responsesConversation struct {
 	p    startParams
 	body responsesRequest
+}
+
+func (c *responsesConversation) finalTurn() {
+	if len(c.body.Tools) > 0 {
+		c.body.ToolChoice = "none"
+	}
+	c.body.Input = append(c.body.Input, responsesMsg("user", finalTurnPrompt))
 }
 
 func (c *responsesConversation) state() (json.RawMessage, error) { return json.Marshal(c.body) }

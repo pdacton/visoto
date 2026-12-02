@@ -7,7 +7,7 @@ import (
 	"github.com/mark3labs/mcp-go/mcp"
 )
 
-const maxAgenticIterations = 5
+const maxAgenticIterations = 8
 
 // ToolHost runs the Visoto MCP tools for the chat: the MCP server itself,
 // called in-process with the caller's context (internal/mcp.Server).
