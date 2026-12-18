@@ -472,6 +472,8 @@
 "feedback.publicNotice" = "Quai avra ina nova issue sin GitHub, nua che ti la controlleschas e la trametts. Issues èn publics e dovran in conto da GitHub – per plaschair na endatescha naginas infurmaziuns persunalas u confidenzialas."
 "feedback.cancel" = "Interrumper"
 "feedback.submit" = "Cuntinuar sin GitHub"
+"card.treeOfLife" = "Bostg da la vita (Catalogue of Life)"
+"tree.colSearchPlaceholder" = "Tschertgar in gener…"
 
 ["bnode.count"]
 one = "{{.Count}} nuv vid"
