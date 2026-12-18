@@ -2230,6 +2230,8 @@
 "feedback.publicNotice" = "Si apre una nuova issue su GitHub, dove la controlli e la invii. Le issue sono pubbliche e richiedono un account GitHub – non inserire informazioni personali o confidenziali."
 "feedback.cancel" = "Annulla"
 "feedback.submit" = "Continua su GitHub"
+"card.treeOfLife" = "Albero della vita (Catalogue of Life)"
+"tree.colSearchPlaceholder" = "Cerca un genere…"
 
 ["bnode.count"]
 one = "{{.Count}} nodo anonimo"

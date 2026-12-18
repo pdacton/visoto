@@ -8,37 +8,119 @@
   <li class="breadcrumb-item">{{ t "type.taxonConcept.taxonConcept" "Taxon Concept" }}</li>
 {{ end }}
 
+<!-- The Catalogue of Life tree beside this page (issue #60). Same queries as
+     dwcFP:TaxonName (see that template for the data model and the reasoning):
+     a taxon concept carries the same dwc:genus / dwc:species / dwc:rank /
+     dwc:kingdom as its name, so it matches to CoL the same way. Tree queries are
+     declared per template set, hence the copy; keep the two in step. -->
+<sparql-query id="colMatch">
+  SELECT ?colTaxon ?hasCoL WHERE {
+    BIND (EXISTS { &lt;https://www.catalogueoflife.org/data/taxon/CS5HF&gt; dwc:taxonRank ?anyRank } AS ?hasCoL)
+    OPTIONAL {
+      ?? dwc:genus ?genus ; dwc:rank ?rank .
+      OPTIONAL { ?? dwc:kingdom ?kingdom }
+      OPTIONAL { ?? dwc:species ?species }
+      ?match dwc:genericName ?genus ; dwc:taxonRank ?rank .
+      OPTIONAL { ?match dwc:specificEpithet ?epithet }
+      FILTER (COALESCE(?epithet, "") = COALESCE(?species, ""))
+      OPTIONAL { ?match dwc:acceptedName ?accepted }
+      BIND (COALESCE(?accepted, ?match) AS ?colTaxon)
+      ?colTaxon dwc:parent ?inTree .
+      OPTIONAL { ?colTaxon dwc:kingdom ?colKingdom }
+      BIND (IF(COALESCE(?colKingdom, "") = COALESCE(?kingdom, ""), 0, 1) AS ?kingdomMismatch)
+      BIND (IF(BOUND(?accepted), 1, 0) AS ?viaSynonym)
+    }
+  } ORDER BY ?kingdomMismatch ?viaSynonym LIMIT 1
+</sparql-query>
+
+<sparql-tree-queries for="colTree">
+  <sparql-tree-query role="roots">
+    SELECT ?node ?label ?rank ?hasChildren WHERE {
+      ?node dwc:taxonRank "domain" ; dwc:scientificName ?label .
+      BIND ("domain" AS ?rank)
+      BIND (EXISTS { ?child dwc:parent ?node } AS ?hasChildren)
+    } ORDER BY ?label
+  </sparql-tree-query>
+  <sparql-tree-query role="children">
+    SELECT ?node ?label ?rank ?hasChildren WHERE {
+      ?node dwc:parent ?parent ; dwc:scientificName ?label .
+      OPTIONAL { ?node dwc:taxonRank ?rank }
+      BIND (IF(COALESCE(?rank, "unranked") IN ("epifamily", "family", "subfamily", "supertribe", "tribe", "subtribe", "infratribe"), 1,
+            IF(COALESCE(?rank, "unranked") IN ("supergenus", "genus", "subgenus", "species", "subspecies", "variety", "form", "unranked", "other"), 2, 0)) AS ?tier)
+      BIND (EXISTS { ?child dwc:parent ?node } AS ?hasChildren)
+    } ORDER BY ?tier ?label
+  </sparql-tree-query>
+  <sparql-tree-query role="parents">
+    SELECT ?node ?parent WHERE { ?node dwc:parent ?parent }
+  </sparql-tree-query>
+  <sparql-tree-query role="search">
+    SELECT DISTINCT ?node ?label WHERE {
+      BIND (LCASE(STR(?__token__)) AS ?term)
+      BIND (STRBEFORE(CONCAT(?term, " "), " ") AS ?word)
+      BIND (CONCAT(UCASE(SUBSTR(?word, 1, 1)), SUBSTR(?word, 2)) AS ?genus)
+      ?node dwc:genericName ?genus ; dwc:parent ?inTree ; dwc:scientificName ?label .
+      FILTER (STRSTARTS(LCASE(?label), ?term))
+    } ORDER BY ?label
+  </sparql-tree-query>
+</sparql-tree-queries>
+
 {{ template "pageHeader" . }}
 
 {{ define "pageContent" }}
 
-  <!-- Darwin Core attributes (all literal values) -->
-  {{ template "literals" . }}
+  {{ $hasCoL := eq (firstValue .QueryResults.colMatch "hasCoL") "true" }}
 
-  <!-- Treatments that augment this concept -->
-  <div class="row row-deck row-cards">
-    <div class="col">
-        <sparql-query id="augmentingTreatments">
-          SELECT ?treatment ?title ?date WHERE {
-            ?treatment treat:augmentsTaxonConcept ?? .
-            OPTIONAL { ?treatment dc:title ?title . }
-            OPTIONAL { ?treatment dc:date ?date . }
-          } LIMIT 200
-        </sparql-query>
-        <sparql-columns for="augmentingTreatments">
-          <sparql-column var="Treatment" icon></sparql-column>
-        </sparql-columns>
+  <!-- Split layout as on schema:GovernmentOrganization: the CoL tree navigates on
+       the left, focused on this name's CoL taxon; this resource on the right.
+       Without the backbone the row carries .vs-split-collapsed and the main
+       column takes the full width. -->
+  <div class="row row-cards vs-split{{ if not $hasCoL }} vs-split-collapsed{{ end }}">
 
-        {{ template "sparqlTable" (dict
-            "result" .QueryResults.augmentingTreatments
-            "id" "augmentingTreatments"
-            "title" (t "card.augmentedByTreatments" "Augmented by Treatments")
-            "icon" "file-text")
-        }}
+    {{ if $hasCoL }}
+      {{ template "colTreeAside" (dict "focus" (firstValue .QueryResults.colMatch "colTaxon")) }}
+    {{ end }}
+
+    <div class="col-lg-8 vs-split-main">
+      {{ if $hasCoL }}
+      <button type="button" class="btn btn-sm mb-3 vs-split-reopen" data-vs-split-reopen>
+        <i data-lucide="panel-left-open"></i>
+        {{ t "split.showTree" "Show hierarchy" }}
+      </button>
+      {{ end }}
+      <!-- Darwin Core attributes (all literal values) -->
+      {{ template "literals" . }}
+
+      <!-- Treatments that augment this concept -->
+      <div class="row row-deck row-cards">
+        <div class="col">
+            <sparql-query id="augmentingTreatments">
+              SELECT ?treatment ?title ?date WHERE {
+                ?treatment treat:augmentsTaxonConcept ?? .
+                OPTIONAL { ?treatment dc:title ?title . }
+                OPTIONAL { ?treatment dc:date ?date . }
+              } LIMIT 200
+            </sparql-query>
+            <sparql-columns for="augmentingTreatments">
+              <sparql-column var="Treatment" icon></sparql-column>
+            </sparql-columns>
+
+            {{ template "sparqlTable" (dict
+                "result" .QueryResults.augmentingTreatments
+                "id" "augmentingTreatments"
+                "title" (t "card.augmentedByTreatments" "Augmented by Treatments")
+                "icon" "file-text")
+            }}
+        </div>
+      </div>
+
+      <!-- Outgoing / incoming relationships (collapsed) -->
+      {{ template "relationships" (dict "page" .) }}
     </div>
+
   </div>
 
-  <!-- Outgoing / incoming relationships (collapsed) -->
-  {{ template "relationships" (dict "page" .) }}
+  {{ if $hasCoL }}
+  <script src="/static/js/split-layout.js" defer></script>
+  {{ end }}
 
 {{ end }}

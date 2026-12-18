@@ -7,38 +7,156 @@
   <li class="breadcrumb-item">{{ t "type.taxonName.org%2Fontologies%2Foa%2FdwcFP%23TaxonName.taxonName" "Taxon Name" }}</li>
 {{ end }}
 
+<!-- The Catalogue of Life tree beside this page (issue #60).
+
+     LINDAS carries the CoL backbone in the Plazi graph: taxa with IRIs
+     https://www.catalogueoflife.org/data/taxon/<ID>, no rdf:type, one dwc:parent
+     edge each (5.2 M edges), dwc:taxonRank and dwc:scientificName (name plus
+     authorship) on every node. Unlike treat:hasParentName every step has exactly
+     one parent and the intermediate ranks are present, so it is a real tree.
+
+     Only accepted taxa carry dwc:parent — CoL synonyms point to their accepted
+     taxon with dwc:acceptedName instead — so the edge alone scopes the tree to
+     accepted taxa; no taxonomicStatus filter is needed.
+
+     ?colTaxon is this page's name matched to CoL, the way the issue specifies:
+     dwc:genus / dwc:species / dwc:rank against CoL's dwc:genericName /
+     dwc:specificEpithet / dwc:taxonRank. A CoL synonym is followed to its
+     accepted taxon (T. bataar → Tarbosaurus bataar). Homonyms across kingdoms
+     (a genus name reused in zoology and botany) prefer the same dwc:kingdom, then
+     a direct match over a synonym. Only genus- and species-rank names match:
+     higher ranks carry no genericName, and matching them by scientificName prefix
+     scans the whole backbone (~5 s). Those pages get the tree unfocused.
+
+     The aside renders whenever the endpoint has the CoL backbone at all (hasCoL),
+     not only on a match: the tree is a navigator in its own right. On an endpoint
+     without it the page falls back to a single column, as on
+     schema:GovernmentOrganization. EXISTS yields the STRING "true"/"false", hence
+     the explicit eq in the template. -->
+<sparql-query id="colMatch">
+  SELECT ?colTaxon ?hasCoL WHERE {
+    BIND (EXISTS { &lt;https://www.catalogueoflife.org/data/taxon/CS5HF&gt; dwc:taxonRank ?anyRank } AS ?hasCoL)
+    OPTIONAL {
+      ?? dwc:genus ?genus ; dwc:rank ?rank .
+      OPTIONAL { ?? dwc:kingdom ?kingdom }
+      OPTIONAL { ?? dwc:species ?species }
+      ?match dwc:genericName ?genus ; dwc:taxonRank ?rank .
+      OPTIONAL { ?match dwc:specificEpithet ?epithet }
+      FILTER (COALESCE(?epithet, "") = COALESCE(?species, ""))
+      OPTIONAL { ?match dwc:acceptedName ?accepted }
+      BIND (COALESCE(?accepted, ?match) AS ?colTaxon)
+      ?colTaxon dwc:parent ?inTree .
+      OPTIONAL { ?colTaxon dwc:kingdom ?colKingdom }
+      BIND (IF(COALESCE(?colKingdom, "") = COALESCE(?kingdom, ""), 0, 1) AS ?kingdomMismatch)
+      BIND (IF(BOUND(?accepted), 1, 0) AS ?viaSynonym)
+    }
+  } ORDER BY ?kingdomMismatch ?viaSynonym LIMIT 1
+</sparql-query>
+
+<!-- Role queries for the lazy tree.
+
+     ORDER: rank tier before name. A level loads 500 at a time, and the focus
+     walk cannot reveal a node past the first page. Animalia has 8,202 direct
+     children (7,877 genera CoL could not place deeper), Chordata 1,042 unranked
+     BOLD clusters beside its 3 subphyla, Vertebrata 219 families beside its 2
+     infraphyla — a plain ORDER BY ?label buries the one child on the path. So
+     ranks above family come first (tier 0), the family group next (1), genus
+     and below plus unranked last (2). ?tier is bound but not projected: a
+     projected variable becomes a tree column, and ?rank already is one.
+
+     SEARCH is an exact genus lookup on dwc:genericName (indexed, ~0.2 s) rather
+     than CONTAINS on 8 M scientific names, which would time out. The first word
+     of the input is capitalised to the genus; a second word narrows by the start
+     of the scientific name ("tyrannosaurus rex"). -->
+<sparql-tree-queries for="colTree">
+  <sparql-tree-query role="roots">
+    SELECT ?node ?label ?rank ?hasChildren WHERE {
+      ?node dwc:taxonRank "domain" ; dwc:scientificName ?label .
+      BIND ("domain" AS ?rank)
+      BIND (EXISTS { ?child dwc:parent ?node } AS ?hasChildren)
+    } ORDER BY ?label
+  </sparql-tree-query>
+  <sparql-tree-query role="children">
+    SELECT ?node ?label ?rank ?hasChildren WHERE {
+      ?node dwc:parent ?parent ; dwc:scientificName ?label .
+      OPTIONAL { ?node dwc:taxonRank ?rank }
+      BIND (IF(COALESCE(?rank, "unranked") IN ("epifamily", "family", "subfamily", "supertribe", "tribe", "subtribe", "infratribe"), 1,
+            IF(COALESCE(?rank, "unranked") IN ("supergenus", "genus", "subgenus", "species", "subspecies", "variety", "form", "unranked", "other"), 2, 0)) AS ?tier)
+      BIND (EXISTS { ?child dwc:parent ?node } AS ?hasChildren)
+    } ORDER BY ?tier ?label
+  </sparql-tree-query>
+  <sparql-tree-query role="parents">
+    SELECT ?node ?parent WHERE { ?node dwc:parent ?parent }
+  </sparql-tree-query>
+  <sparql-tree-query role="search">
+    SELECT DISTINCT ?node ?label WHERE {
+      BIND (LCASE(STR(?__token__)) AS ?term)
+      BIND (STRBEFORE(CONCAT(?term, " "), " ") AS ?word)
+      BIND (CONCAT(UCASE(SUBSTR(?word, 1, 1)), SUBSTR(?word, 2)) AS ?genus)
+      ?node dwc:genericName ?genus ; dwc:parent ?inTree ; dwc:scientificName ?label .
+      FILTER (STRSTARTS(LCASE(?label), ?term))
+    } ORDER BY ?label
+  </sparql-tree-query>
+</sparql-tree-queries>
+
 {{ template "pageHeader" . }}
 
 {{ define "pageContent" }}
 
-  <!-- Darwin Core attributes (all literal values) -->
-  {{ template "literals" . }}
+  {{ $hasCoL := eq (firstValue .QueryResults.colMatch "hasCoL") "true" }}
 
-  <!-- Taxon concepts that use this name -->
-  <div class="row row-deck row-cards">
-    <div class="col">
-        <sparql-query id="usingConcepts">
-          SELECT ?concept ?rank ?authority WHERE {
-            ?concept treat:hasTaxonName ?? .
-            OPTIONAL { ?concept dwc:rank ?rank . }
-            OPTIONAL { ?concept dwc:authority ?authority . }
-          } LIMIT 200
-        </sparql-query>
-        <sparql-columns for="usingConcepts">
-          <sparql-column var="TaxonConcept" icon></sparql-column>
-          <sparql-column var="rank" badge filter></sparql-column>
-        </sparql-columns>
+  <!-- Split layout as on schema:GovernmentOrganization: the CoL tree navigates on
+       the left, focused on this name's CoL taxon; this resource on the right.
+       Without the backbone the row carries .vs-split-collapsed and the main
+       column takes the full width. -->
+  <div class="row row-cards vs-split{{ if not $hasCoL }} vs-split-collapsed{{ end }}">
 
-        {{ template "sparqlTable" (dict
-            "result" .QueryResults.usingConcepts
-            "id" "usingConcepts"
-            "title" (t "card.taxonConcepts" "Taxon Concepts")
-            "icon" "bug")
-        }}
+    {{ if $hasCoL }}
+      {{ template "colTreeAside" (dict "focus" (firstValue .QueryResults.colMatch "colTaxon")) }}
+    {{ end }}
+
+    <div class="col-lg-8 vs-split-main">
+      {{ if $hasCoL }}
+      <button type="button" class="btn btn-sm mb-3 vs-split-reopen" data-vs-split-reopen>
+        <i data-lucide="panel-left-open"></i>
+        {{ t "split.showTree" "Show hierarchy" }}
+      </button>
+      {{ end }}
+      <!-- Darwin Core attributes (all literal values) -->
+      {{ template "literals" . }}
+
+      <!-- Taxon concepts that use this name -->
+      <div class="row row-deck row-cards">
+        <div class="col">
+            <sparql-query id="usingConcepts">
+              SELECT ?concept ?rank ?authority WHERE {
+                ?concept treat:hasTaxonName ?? .
+                OPTIONAL { ?concept dwc:rank ?rank . }
+                OPTIONAL { ?concept dwc:authority ?authority . }
+              } LIMIT 200
+            </sparql-query>
+            <sparql-columns for="usingConcepts">
+              <sparql-column var="TaxonConcept" icon></sparql-column>
+              <sparql-column var="rank" badge filter></sparql-column>
+            </sparql-columns>
+
+            {{ template "sparqlTable" (dict
+                "result" .QueryResults.usingConcepts
+                "id" "usingConcepts"
+                "title" (t "card.taxonConcepts" "Taxon Concepts")
+                "icon" "bug")
+            }}
+        </div>
+      </div>
+
+      <!-- Outgoing / incoming relationships (collapsed) -->
+      {{ template "relationships" (dict "page" .) }}
     </div>
+
   </div>
 
-  <!-- Outgoing / incoming relationships (collapsed) -->
-  {{ template "relationships" (dict "page" .) }}
+  {{ if $hasCoL }}
+  <script src="/static/js/split-layout.js" defer></script>
+  {{ end }}
 
 {{ end }}

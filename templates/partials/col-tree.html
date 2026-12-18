@@ -1,0 +1,36 @@
+<!--
+  Catalogue of Life tree for the Plazi split layout (issue #60).
+
+  The <sparql-tree-queries for="colTree"> block cannot live here: the tree
+  queries are declared per template set, so each Plazi instance template carries
+  its own copy. This partial renders the aside column, the resize handle and the
+  matching query results only; the queries themselves are documented in
+  templates/instances/dwcFP%3ATaxonName.html.
+
+  Parameters (via dict):
+    - focus: (optional) CoL taxon IRI to expand to and select
+-->
+
+{{ define "colTreeAside" }}
+    <div class="col-lg-4 vs-split-aside vs-lazy-tree-fill">
+        <div class="row row-deck row-cards">
+          <div class="col-12">
+            {{ template "sparqlLazyTree" (dict
+                "queryId" "colTree"
+                "ResourceIRI" .focus
+                "title" (t "card.treeOfLife" "Tree of Life (Catalogue of Life)")
+                "icon" "list-tree"
+                "placeholder" (t "tree.colSearchPlaceholder" "Search a genus…")
+                "breadcrumb" true
+                "splitToggle" true)
+            }}
+          </div>
+        </div>
+    </div>
+
+    <div class="vs-split-handle" role="separator" tabindex="0"
+         aria-orientation="vertical"
+         aria-valuemin="15" aria-valuemax="60" aria-valuenow="33"
+         aria-label="{{ t "split.resize" "Resize the hierarchy column" }}"
+         title="{{ t "split.resizeHint" "Drag to resize, double-click to reset" }}"></div>
+{{ end }}

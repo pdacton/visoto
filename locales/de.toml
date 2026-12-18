@@ -2231,6 +2231,8 @@
 "feedback.publicNotice" = "Damit öffnen Sie ein neues Issue auf GitHub, wo Sie es prüfen und absenden. Issues sind öffentlich und erfordern ein GitHub-Konto – bitte geben Sie keine persönlichen oder vertraulichen Informationen an."
 "feedback.cancel" = "Abbrechen"
 "feedback.submit" = "Weiter auf GitHub"
+"card.treeOfLife" = "Baum des Lebens (Catalogue of Life)"
+"tree.colSearchPlaceholder" = "Gattung suchen…"
 
 ["bnode.count"]
 one = "{{.Count}} leerer Knoten"
