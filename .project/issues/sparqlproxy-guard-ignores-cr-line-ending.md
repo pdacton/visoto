@@ -1,6 +1,6 @@
 # SPARQL proxy read-only guard ends comments only at `\n`, not `\r`
 
-**Status:** Open
+**Status:** Open — fix in PR #68 (`fix/sparqlproxy-cr-comment`)
 **Severity:** Low. Hardening; the bypass is not exploitable against QLever (tested).
 **Component:** `internal/sparqlproxy/query.go` (`stripComments`)
 **Routes:** `POST /api/sparql`

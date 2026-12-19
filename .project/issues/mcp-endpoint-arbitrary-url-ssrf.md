@@ -1,6 +1,6 @@
 # MCP tools accept any URL as `endpoint`: server-side request forgery
 
-**Status:** Open
+**Status:** Open — fix in PR #67 (`fix/mcp-endpoint-ssrf`)
 **Severity:** High on an instance whose `/mcp` is open (core's `access.AllowAll`); Medium where `/mcp` needs a sign-in (commercial, MCP OAuth), because any account holder can still use it.
 **Component:** `internal/sparql/query.go` (`resolveEndpoint`, `querySparqlEndpoint`), `internal/mcp/tools.go`
 **Routes:** `POST /mcp` (every tool with an `endpoint` argument), and the chat, which calls the same tools in-process
