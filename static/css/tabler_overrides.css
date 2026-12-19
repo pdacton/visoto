@@ -323,31 +323,14 @@ header.navbar.sticky-top.is-scrolled {
     --tblr-sidebar-width: var(--vs-sidebar-width);
 }
 
-/* Tabler 1.5 assumes a page has EITHER a horizontal navbar OR a vertical one,
-   and ships a mutually exclusive pair of rules keyed off data-bs-navbar-position
-   on <html>. Visoto has both — the topbar and the sidebar are siblings inside
-   .page — which is the one combination neither branch allows:
-
-     without the attribute   -> hides .navbar-vertical  (both sidebars vanish,
-                                while .page-wrapper keeps its margin: empty gutter)
-     with  the attribute     -> hides the horizontal navbar (topbar vanishes)
-
-   So the attribute cannot resolve this; setting it just swaps which element
-   disappears. Undo the branch that applies to us instead. The same selector also
-   zeroes --tblr-sidebar-width, which would collapse the sidebar to 0 even once it
-   is displayed again, so both properties have to be restored.
-
-   Scoped to the exact Tabler selector rather than a blanket `.navbar-vertical
-   { display: flex }` so that genuinely hidden states — the mobile overlay, print
-   — keep working. Revisit if Tabler ever supports both navbars on one page. */
-html:not([data-bs-navbar-position="vertical"]) .page:has(> [class*="navbar-expand"]:not(.navbar-vertical)) > .navbar-vertical {
-    display: flex;
-}
-
-html:not([data-bs-navbar-position="vertical"]) .page:has(> [class*="navbar-expand"]:not(.navbar-vertical)) > .navbar,
-html:not([data-bs-navbar-position="vertical"]) .page:has(> [class*="navbar-expand"]:not(.navbar-vertical)) > .page-wrapper {
-    --tblr-sidebar-width: var(--vs-sidebar-width);
-}
+/* Visoto has a topbar AND a vertical sidebar as siblings inside .page. Tabler
+   (since 1.5) hides one of the two unless <html> carries
+   data-bs-navbar-position="combined" (added in 1.7), which base.html sets.
+   Without it the sidebars vanish while .page-wrapper keeps its margin, and no
+   test notices: assert computed display on the sidebar after a Tabler bump.
+   Tabler 1.5-1.6 had no "combined" value; this file used to undo the hiding
+   rule by hand, and that override stopped matching in 1.7 (the upstream
+   selector gained a :not() and outranked it). */
 
 @media (min-width: 992px) {
     :root.vs-sidebar-preload-collapsed .navbar-vertical {

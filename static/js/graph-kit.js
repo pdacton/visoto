@@ -61,8 +61,8 @@
 
   // elkjs for the Tree layouts, loaded on first use. Unmodified from the CDN
   // (EPL-2.0 OR GPL-3.0-or-later); src and integrity move together.
-  var ELK_SRC = 'https://cdn.jsdelivr.net/npm/elkjs@0.12.0/lib/elk.bundled.js';
-  var ELK_SRI = 'sha384-ww57TDqx4cGknIavPm0QKO+aygLUR1BLSn2Vhbnt1XdYKWcwLyWTFKX7aZMaKIi2';
+  var ELK_SRC = 'https://cdn.jsdelivr.net/npm/elkjs@0.12.2/lib/elk.bundled.js';
+  var ELK_SRI = 'sha384-G7RH8ez7kpffN3O+tRxwnt/61VCdW5K2Ul6vdYDqeTaTn4qE2hfnIQhqVgjN6eXJ';
   var elkLoading = null;
   function loadElk() {
     if (elkLoading) return elkLoading;

@@ -41,6 +41,72 @@ Surfaced while auditing CLAUDE.md; none of these have been applied.
 
 ## History
 
+### 2026-12-19 — cdn (`/maintenance cdn`, branch `maintenance/cdn-2026-12-19`)
+
+SRI recomputed for every bumped asset. The old hashes all matched what the CDN
+serves for the old version, so they were correct before the bump. Two hashes did
+not change because the file is byte-identical across versions
+(`tabulator_bootstrap5.min.css`, highlight.js `default.min.css`).
+
+| Library | Old → New | Files |
+|---|---|---|
+| `@tabler/core` | 1.6.1 → 1.8.4 | `base.html` ×3, `<html>` attribute, `tabler_overrides.css` |
+| `tabulator-tables` | 6.6.1 → 6.7.1 | `base.html` ×2, comment in `tabulator_overrides.css` |
+| `wunderbaum` | 0.14.1 → 0.15.0 | `base.html` ×2 |
+| `@highlightjs/cdn-assets` | 11.12.0 → 11.13.0 | `base.html` ×2 |
+| `lucide` | 1.57.0 → 1.94.0 | `base.html`, `app/testdata/lucide-icons.txt`, 10 icon renames |
+| `chart.js` | 4.5.1 → 4.6.3 | `monitoring.html` |
+| `swagger-ui-dist` | 5.33.3 → 5.36.0 | `apiDocs.html` ×2 |
+| `pele` | 1.12.0 → 1.13.0 | `sparql-flow.js` |
+| `elkjs` | 0.12.0 → 0.12.2 | `graph-kit.js` |
+
+**Tabler 1.7 added `data-bs-navbar-position="combined"`.** This is official
+support for a topbar plus a vertical sidebar, the layout the 1.5 override worked
+around. The upstream hiding rule also gained a `:not([…=combined])`, which raised
+its specificity above our override. Without a change, the 1.8 bump would have
+hidden the sidebars again, exactly as the 1.5 bump did. Fix: `<html>` now carries
+`combined` and the hand-written override is gone. The `:root` pin of
+`--tblr-sidebar-width` to `--vs-sidebar-width` stays, because Tabler still
+defaults it to 16rem. Verified at 1400px on four pages: sidebar `flex` 240×844 at
+x=0, topbar `flex` full width, `.page-wrapper` at x=240.
+
+**Lucide renamed icons; `tags.json` lost them.** In 1.94, 53 names dropped out of
+the canonical list (`triangle-alert` → `triangle-exclamation-point`,
+`circle-alert` → `circle-exclamation-point`, `bike` → `person-cycling`, …). The
+old names still work as aliases in the UMD bundle, but the test checks canonical
+names. Two were in use, in 10 places in total; all were switched to the new
+names. Separately, `tags.json` (the old regeneration source) now omits every icon
+that has no tags, so it under-reports. The list header now regenerates from
+`icon-nodes.json`, which matched the 1.57 list byte for byte.
+
+**wunderbaum 0.15** (a 0.x minor, where semver is not followed): derived color
+variables (`--wb-hover-color`, …) are no longer declared on `:root`.
+`wunderbaum_overrides.css` sets all of them explicitly, and its own `var(--wb-…)`
+reads are sizes only, so nothing changed for us. Tree rendered on the
+`rico:Record` class page.
+
+Also verified in a browser with the cache cleared via CDP, with a clean console
+on every page: Chart.js canvas on `/monitoring.html`; Tabulator tables with rows
+on a resource page; the Pele flow on the Bern municipality page (6 SVGs); and the
+elkjs hash (a wrong hash is blocked, the committed hash loads `ELK`).
+
+**Found, pre-existing, not fixed here:** `/apiDocs.html` has rendered no
+operations since af93bb4 (2026-12-01), because `static/openapi.yaml:1248` is
+invalid YAML. Swagger 5.36 renders all 38 operations once that line is quoted.
+See `.project/issues/openapi-yaml-invalid-api-docs-empty.md`.
+
+**Already current:** htmx 2.0.11, chartjs-adapter-date-fns 3.0.0, graph-explorer
+2.1.0. Mermaid and svg-pan-zoom are no longer pinned anywhere. `xlsx` stays per
+the standing deferral.
+
+**Skill file table is stale:** it misses `apiDocs.html` (swagger) and
+`graph-kit.js` (elkjs). Fix in the next
+`docs` run; the grep found them all.
+
+**Deferred**
+
+- **`htmx.org 2.0.11 → 4.0.0`**: still deferred, same reason as 2026-10-14.
+
 ### 2026-10-14 — cdn (`/maintenance cdn`, branch `maintenance/cdn-2026-10-14`)
 
 Redo of the unmerged `maintenance/cdn-mermaid-12-2026-09-14` (PR #11, mermaid

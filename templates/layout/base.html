@@ -6,7 +6,7 @@
      every card, border, muted text and table stripe derives from. Requires the
      separate tabler-themes stylesheet loaded below; without it the attribute is
      inert and Tabler falls back to its default "gray". -->
-<html lang="{{ siteLang }}" data-bs-theme-base="zinc">
+<html lang="{{ siteLang }}" data-bs-theme-base="zinc" data-bs-navbar-position="combined">
 
   <head>
     <!-- Set theme immediately to prevent flash.
@@ -117,13 +117,13 @@
     <!-- bootstrap, tabler, tabulator includes -->
     <!-- CDN assets are version-pinned with SRI hashes; when bumping a version,
          recompute: curl -sL <url> | openssl dgst -sha384 -binary | openssl base64 -A -->
-    <link rel="stylesheet" href="https://unpkg.com/@tabler/core@1.6.1/dist/css/tabler.css" integrity="sha384-Bb1oM+wsb3B5s+VLSNndgnD0jz66gov5y92eSQvaciXtnEjd7rw6rUrlpNUxvrtY" crossorigin="anonymous">
+    <link rel="stylesheet" href="https://unpkg.com/@tabler/core@1.8.4/dist/css/tabler.css" integrity="sha384-DfgTE3FqSV6cmM8A0nfNY9g3dq9fmhArv8hCgzUgxjwn1QEKPnVxGHLla+BW0rug" crossorigin="anonymous">
     <!-- Base gray palettes (slate/gray/zinc/neutral/stone); ships separately from
          the core bundle. Selected by data-bs-theme-base on <html> above. -->
-    <link rel="stylesheet" href="https://unpkg.com/@tabler/core@1.6.1/dist/css/tabler-themes.min.css" integrity="sha384-Cc1GXfapHd6TRDjIYTv+5TLSBIbwPWMrf4V69++8SczIMuYTywqGyspoGkTuCxgj" crossorigin="anonymous">
-    <link rel="stylesheet" href="https://unpkg.com/tabulator-tables@6.6.1/dist/css/tabulator_bootstrap5.min.css" integrity="sha384-G3nHFKuWvqfHxFfuwr4pyZK3g3pTse3g3RtcK/gJ7picizkfM3KyRHxBXqcgRGzh" crossorigin="anonymous">
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/wunderbaum@0.14.1/dist/wunderbaum.css" integrity="sha384-82MpovyB83ouHTPksVC1IFarT2nlj8sT03wv5b63VRDlFbiRZxYRm3DbGTTPbOMN" crossorigin="anonymous">
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.12.0/styles/default.min.css" integrity="sha384-4Y0nObtF3CbKnh+lpzmAVdAMtQXl+ganWiiv73RcGVdRdfVIya8Cao1C8ZsVRRDz" crossorigin="anonymous">
+    <link rel="stylesheet" href="https://unpkg.com/@tabler/core@1.8.4/dist/css/tabler-themes.min.css" integrity="sha384-HS8r9lxF0X23MmiQp5HkXnO/6xFZoUrxIWOvR/SMMsYkEderkNnRvAypksF/+THc" crossorigin="anonymous">
+    <link rel="stylesheet" href="https://unpkg.com/tabulator-tables@6.7.1/dist/css/tabulator_bootstrap5.min.css" integrity="sha384-G3nHFKuWvqfHxFfuwr4pyZK3g3pTse3g3RtcK/gJ7picizkfM3KyRHxBXqcgRGzh" crossorigin="anonymous">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/wunderbaum@0.15.0/dist/wunderbaum.css" integrity="sha384-PZMzkxRugjR59K+PQZgcTo7d+oLXgEWNvVhJzyffhNrENTGlhCZ75rFWUwrCyjHi" crossorigin="anonymous">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.13.0/styles/default.min.css" integrity="sha384-4Y0nObtF3CbKnh+lpzmAVdAMtQXl+ganWiiv73RcGVdRdfVIya8Cao1C8ZsVRRDz" crossorigin="anonymous">
 
     <!-- overrides -->
     <link rel="stylesheet" href="/static/css/tabler_overrides.css">
@@ -529,9 +529,9 @@
       </div>
     </div>
 
-    <script src="https://unpkg.com/@tabler/core@1.6.1/dist/js/tabler.js" integrity="sha384-WsfEzOIEvgIYyO6a+Uu0UpL5N7eHYT2kHB0APg+6/LzwKx2Nlsk1WfZsOqO6E12r" crossorigin="anonymous"></script>
+    <script src="https://unpkg.com/@tabler/core@1.8.4/dist/js/tabler.js" integrity="sha384-m0Wz+aRvM54tiBPYv7U2cS9tZGXkMlB2EKki9m+YnLBXXnx9FoeYCZR0Zclb1FbW" crossorigin="anonymous"></script>
     <script src="https://cdn.jsdelivr.net/npm/htmx.org@2.0.11/dist/htmx.min.js" integrity="sha384-2OatzQy1H+Zd/IIrjr1TcuDGqLXeHhbooAyJY1KdQMKnr4LZ22k31GBLdYKHmVjg" crossorigin="anonymous"></script>
-    <script type="text/javascript" src="https://unpkg.com/tabulator-tables@6.6.1/dist/js/tabulator.min.js" integrity="sha384-G2ks3Wc8ERwZQbUnD+D54IZmFUlgMENIYP7tgDtz5ANc7yNyu+z0+4qn7Iit8jsH" crossorigin="anonymous"></script>
+    <script type="text/javascript" src="https://unpkg.com/tabulator-tables@6.7.1/dist/js/tabulator.min.js" integrity="sha384-1M1aGyKpzLZTYIWClgDVwtSkPjR2lvQIkbhZvQ3A3VPKhU2H6EjeXeCBEmyXluer" crossorigin="anonymous"></script>
     <!-- SheetJS is pinned at 0.18.5 because that is the last version ever
          published to npm (2022-03-24); the project moved distribution to
          cdn.sheetjs.com afterwards. 0.18.5 carries CVE-2023-30533 (prototype
@@ -545,8 +545,8 @@
          it under /static or re-point this tag, and recompute the hash with
          `openssl dgst -sha384 -binary <file> | openssl base64 -A`. -->
     <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js" integrity="sha384-vtjasyidUo0kW94K5MXDXntzOJpQgBKXmE7e2Ga4LG0skTTLeBi97eFAXsqewJjw" crossorigin="anonymous"></script>
-    <script src="https://cdn.jsdelivr.net/npm/wunderbaum@0.14.1/dist/wunderbaum.umd.min.js" integrity="sha384-PXnlsX9aLAfpCyM4xQFMMm2hDxkXhCG4ec5Fqk2wf2eDGCph7+rc5y9cp21ykCw2" crossorigin="anonymous"></script>
-    <script src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.12.0/highlight.min.js" integrity="sha384-wjfDDhOPPdjtva8vWBhWeVprSpmxisEu5aYT3q1JyACqXpdKpo3PWZTMVq24MBix" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/wunderbaum@0.15.0/dist/wunderbaum.umd.min.js" integrity="sha384-eeI2btLc6QFE3So/1dEUAwrMcqEN6SAj4EgElJPeubX33C2ZNnwajpHwV86Ba596" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.13.0/highlight.min.js" integrity="sha384-UMsiOjbmGv1ol2vjUtOTDPN71jmOgxg9XMx1COgalJlvYvOoWBCdSHphcif+1FuY" crossorigin="anonymous"></script>
     <script src="/static/js/darkmode.js"></script>
     <script src="/static/js/slide-sidebar.js"></script>
     <script src="/static/js/sidebar.js"></script>
@@ -591,7 +591,7 @@
     <script src="/static/js/feedback.js"></script>
 
     <!-- Lucide Icons -->
-    <script src="https://unpkg.com/lucide@1.57.0/dist/umd/lucide.min.js" integrity="sha384-Qp5jsYqEgOGiWD8YMQ6yXIycASOePxr9mmbt+Ua0Wu1IScYxo0Pxf7o3Kx6NWJID" crossorigin="anonymous"></script>
+    <script src="https://unpkg.com/lucide@1.94.0/dist/umd/lucide.min.js" integrity="sha384-79V7K2ABx1XIcmhJL1nqxIhJIS15boHtocvm5iUGC1xZ+f/rBP81SSy2YJm/k6OG" crossorigin="anonymous"></script>
     <!-- Tooltip, highlight.js and Lucide initialisation (was three inline blocks) -->
     <script src="/static/js/page-init.js"></script>
 
