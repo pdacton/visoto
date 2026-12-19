@@ -28,7 +28,7 @@ Every embed goes through a shared layer; change behaviour there, not per embed:
   toolbar, undo/redo + hotkeys, messages with Retry, spinner/Cancel, layouts, saving.
 - `static/js/graph-layout.js` - pure layouts (Network, Tree ↓/→ via elkjs, Radial,
   packing, align); `static/js/graph-turtle.js` - pure Turtle writer. Both unit-tested:
-  `node --test tests/js/`.
+  `node --test tests/js/*.test.js`.
 - `static/js/graph-selection.js`, `graph-tools.js`, `graph-filter.js`, `graph-list.js`,
   `graph-store.js` - selection/pins, add/details/layout options, classes/namespaces/find,
   list view, localStorage saves.

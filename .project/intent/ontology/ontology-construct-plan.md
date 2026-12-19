@@ -14,7 +14,7 @@ Testing rules for every phase:
 - Dev server on `PORT=8061`, never touching 8060; restart after template changes.
 - Verify in Playwright after a hard cache clear (CDP `Network.clearBrowserCache`).
 - Every query is run on **LINDAS prod and QLever** (C2) and timed.
-- `go test ./...` and `node --test tests/js/` pass.
+- `go test ./...` and `node --test tests/js/*.test.js` pass.
 
 ---
 

@@ -1,5 +1,5 @@
 // Tests for static/js/api-url.js. No dependencies: run with
-//   node --test tests/js/
+//   node --test tests/js/*.test.js
 'use strict';
 
 const test = require('node:test');

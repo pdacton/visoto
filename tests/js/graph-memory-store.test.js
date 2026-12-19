@@ -1,5 +1,5 @@
 // Tests for makeHybridProvider in static/js/graph-memory-store.js
-// (run: node --test tests/js/). The live endpoint is a stub that records calls.
+// (run: node --test tests/js/*.test.js). The live endpoint is a stub that records calls.
 'use strict';
 
 const test = require('node:test');

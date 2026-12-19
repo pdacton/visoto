@@ -1,5 +1,5 @@
 // Tests for static/js/graph-touch.js — the pinch arithmetic. No dependencies:
-//   node --test tests/js/
+//   node --test tests/js/*.test.js
 'use strict';
 
 const test = require('node:test');

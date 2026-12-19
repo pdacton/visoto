@@ -1,4 +1,4 @@
-// Tests for static/js/prefixes.js (run: node --test tests/js/).
+// Tests for static/js/prefixes.js (run: node --test tests/js/*.test.js).
 'use strict';
 
 const test = require('node:test');

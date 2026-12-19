@@ -1,7 +1,7 @@
 /* eslint-disable */
 /*
   Turtle for "Export as Turtle" (GL-38): the triples drawn on a canvas. Pure —
-  no GE, no DOM — so `node --test tests/js/` covers it.
+  no GE, no DOM — so `node --test tests/js/*.test.js` covers it.
 
     toTurtle({
       elements: [{ iri, types: [iri], labels: [LocalizedString],

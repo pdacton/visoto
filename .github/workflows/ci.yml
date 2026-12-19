@@ -73,7 +73,7 @@ jobs:
       # The browser-side modules that have tests (dependency-free, Node's own
       # runner). ubuntu-latest ships Node, so there is nothing to set up.
       - name: Test (JS)
-        run: node --test tests/js/
+        run: node --test tests/js/*.test.js
 
       # Templates are parsed at runtime, not compile time, and a parse error
       # panics during startup (internal/templates/templates.go). `go build`

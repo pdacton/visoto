@@ -293,7 +293,7 @@ checked here with `node --test`.
 ### Status
 
 Part A done on this branch (A0–A6, 2026-09-27): every phase checked on T1–T4 in
-headless Chromium; JS unit tests `node --test tests/js/`.
+headless Chromium; JS unit tests `node --test tests/js/*.test.js`.
 
 GL-54, GL-55 and GL-56–59 done (2026-09-28), checked on T1 in headless Chromium:
 pan to a panel entry (`panelIri` reads the class tree's `href` and an Instances

@@ -1,5 +1,5 @@
 // Tests for static/js/graph-layout.js. No dependencies: run with
-//   node --test tests/js/
+//   node --test tests/js/*.test.js
 // ELK and WebCola are stubbed — these check Visoto's own rules (packing,
 // reversal, anchoring, selection, radial wedges), not the engines.
 'use strict';

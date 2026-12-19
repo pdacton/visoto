@@ -1,4 +1,4 @@
-// Tests for static/js/ontology-projection.js (run: node --test tests/js/).
+// Tests for static/js/ontology-projection.js (run: node --test tests/js/*.test.js).
 // One case per drawing rule; IDs refer to .project/intent/ontology/ontology-construct.md.
 'use strict';
 

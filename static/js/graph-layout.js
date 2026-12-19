@@ -2,7 +2,7 @@
 /*
   Graph layout for the Graph Explorer embeds: pure functions over a plain graph,
   no GE and no DOM, so it survives a change of diagram library and can be tested
-  with `node --test tests/js/`.
+  with `node --test tests/js/*.test.js`.
 
     graph   { nodes: [{ id, x, y, width, height, fixed }],
               edges: [{ source, target, type }] }        (x/y = top-left corner)
