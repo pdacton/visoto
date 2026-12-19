@@ -18,28 +18,68 @@ say what changed.
 | Major version bumps | Always deferred by default | The boot smoke test only proves the server starts. A Tabler/Tabulator major could break layout or tables silently. Needs a human with a browser. |
 | `govulncheck` pinned in CI (v1.9.0 since 2026-10-14) | Keep pinned; bump only with the toolchain | `setup-go` sets `GOTOOLCHAIN=local`, so the scanner must build under the Go in `go.mod` (v1.8.0 needed Go >= 1.26, which is what held it at v1.7.0 while `go.mod` said 1.25). **Local runs can hide this** — an unpinned toolchain silently downloads a newer Go, so `@latest` passes locally and fails in CI. Verify with `GOTOOLCHAIN=go<go.mod version>`. |
 
-## Outstanding — found 2026-09-14, not yet actioned
+## Outstanding
 
-Surfaced while auditing CLAUDE.md; none of these have been applied.
-
-- **`mcp-go v0.58.0 → v1.0.0`** — major. Needs a changelog read and a test of
-  the MCP tool surface.
-- **`github.com/golang/protobuf`** — deprecated, pulled in transitively.
-  Check whether anything still requires it or if it drops with another bump.
-- ~~**Go toolchain**~~ **RESOLVED 2026-10-14** (`maintenance/go-1.27-2026-10-14`):
-  `go 1.25.14 → 1.27.2` (matches the Dockerfile's `golang:1.27-alpine`),
-  `govulncheck v1.7.0 → v1.9.0`, `golang.org/x/net v0.58.0 → v0.61.0`. CI had
-  gone red on main: 12 reachable stdlib advisories (incl. two in
-  `html/template`, fixed in 1.26.9) plus 5 reachable `x/net` ones (fixed in
-  v0.60.0). Verified with `GOTOOLCHAIN=go1.27.2`: vet, tidy, build, tests, and
-  govulncheck at 0 reachable.
-- **`klauspost/compress v1.17.6 → v1.20.0`** — several majors behind,
-  transitive.
-- **graph-explorer 2.1.0 duplicated** in `sparql-graph.js:51` and
-  `schema-graph.js:495`. Not a bug today (identical), but they can drift.
-  Worth a shared constant.
+All items from the 2026-09-14 list were closed by 2026-12-19 (mcp-go is on
+v1.x; the Go toolchain was bumped; `golang/protobuf` and `klauspost/compress`
+are transitive and not ours to fix; graph-explorer is pinned once in
+`ge-adapter.js`). The open findings live in `.project/issues/`.
 
 ## History
+
+### 2026-12-19 — audit (`/maintenance audit`, branch `maintenance/audit-2026-12-19`)
+
+Report-only. No code changed. Two new findings were written to `.project/issues/`.
+
+**New security findings**
+
+- **[HIGH, Medium behind sign-in] SSRF via MCP `endpoint` arguments** —
+  `mcp-endpoint-arbitrary-url-ssrf.md`. `sparql.Preprocessor.resolveEndpoint`
+  passes any unknown value through as a URL, and every MCP tool with an
+  `endpoint` argument uses it, with no SSRF guard. **Proven:** an
+  unauthenticated `/mcp` call made a local build POST to `127.0.0.1:8099`, and
+  the target's status code came back in the result. The same client has no
+  timeout (`&http.Client{}`, and `toolContext.run` drops `ctx`) and no body
+  limit (`io.ReadAll`), so the bug is also a DoS. No credentials leak
+  (`querySparqlEndpoint` never calls `ApplyAuth`). The chat reaches the same
+  path. Fix is about half a day.
+- **[LOW] Proxy read-only guard ends comments only at `\n`** —
+  `sparqlproxy-guard-ignores-cr-line-ending.md`. `# a\rINSERT DATA { … '''\nSELECT … ''' }`
+  passes `IsReadOnlyQuery`. **Tested against the local QLever with a valid
+  token:** it was rejected with 400, because QLever picks query versus update
+  from the content type, and an ASK confirmed nothing was written. Hardening
+  only; one-line fix.
+
+**Previous findings verified as fixed in the code:** export-graphs injection
+(`sparql.IRITerm` in `construct.go` and `graphdb.go`; `gsp.go` sets `graph` via
+`url.Values`, which is safe); upload fetch (5 min timeout, dial-time IP check
+closes the DNS-rebinding window, `MaxBytesReader` on uploads).
+
+**Dependencies and toolchain**
+
+- `go 1.27.5` is the latest release, so nothing to do.
+- govulncheck v1.9.0 with `GOTOOLCHAIN=go1.27.5`: 0 reachable. One
+  package-level finding, **GO-2026-6911** (mcp-go `client/transport` SSRF and
+  credential leak on redirects), is **not reachable**: the only client is
+  `client.NewInProcessClient` (`internal/mcp/inprocess.go`), and the HTTP/SSE
+  transports and OAuth handler are never constructed. It is fixed anyway by
+  Dependabot #54.
+- **Dependabot #54** (mcp-go 1.4.0 → 1.10.0, sqlite, go-i18n, x/net, x/text,
+  multitemplate) is green and mergeable: merge it. **#44** is an older subset of
+  it: close it.
+- No direct dependency has a major update. `golang/protobuf` is still
+  deprecated but transitive (standing non-actionable).
+
+**Confirmed clean, so the next audit can skip it**
+
+- Cache purity: the cookie is read only in `resolveEndpoint(allowCookie)`,
+  wired to `/`, `/search`, `/monitoring` and `/:page`. Every `/api/*` route and
+  `/resource` resolves from the URL. The page tier
+  (`max-age=0, must-revalidate`, ETag per body) is safe even though cookie pages
+  vary. Verified: `/mobility.html` with `selectedEndpoint=fedlex` returns a
+  different ETag, so Souin revalidation never serves another visitor's variant.
+- `/api/sparql` proxy: strict allowlist that fails closed, checked before
+  `ApplyAuth`; body and response size limits; `no-store`.
 
 ### 2026-10-14 — cdn (`/maintenance cdn`, branch `maintenance/cdn-2026-10-14`)
 
