@@ -31,6 +31,12 @@ func TestIsReadOnlyQuery(t *testing.T) {
 		// --- real comments ---
 		{"comment then select", "# find everything\nSELECT * WHERE { ?s ?p ?o }", true},
 		{"comment mentioning insert", "# this used to INSERT DATA\nSELECT * WHERE { ?s ?p ?o }", true},
+		{"comment ended by CR", "# find everything\rSELECT * WHERE { ?s ?p ?o }", true},
+		{"comment ended by CRLF", "# find everything\r\nSELECT * WHERE { ?s ?p ?o }", true},
+		// A comment ends at \r too: the update after it must be seen, even
+		// when a \n later hides a SELECT inside its literal.
+		{"insert after CR-ended comment", "# a\rINSERT DATA { <urn:s> <urn:p> '''\nSELECT * {} ''' }", false},
+		{"insert after CR-ended comment, no LF", "# a\rINSERT DATA { <a> <b> <c> }", false},
 
 		// --- updates: must all be refused ---
 		{"insert data", "INSERT DATA { <a> <b> <c> }", false},
