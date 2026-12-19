@@ -77,6 +77,10 @@ func (tc *toolContext) storeFor(endpoint string) string {
 // endpoint parameter addresses, before the tool queries anything.
 func (tc *toolContext) guarded(action access.Action, h server.ToolHandlerFunc) server.ToolHandlerFunc {
 	return func(ctx context.Context, req goMcp.CallToolRequest) (*goMcp.CallToolResult, error) {
+		req, bad := tc.resolveEndpointArg(req)
+		if bad != nil {
+			return bad, nil
+		}
 		r := access.Request{Action: action, Store: tc.storeFor(getStringParam(req, "endpoint")), IRI: getStringParam(req, "iri")}
 		if !tc.allowed(ctx, r) {
 			return goMcp.NewToolResultError("not allowed on this endpoint"), nil
@@ -90,10 +94,44 @@ func (tc *toolContext) guarded(action access.Action, h server.ToolHandlerFunc) s
 	}
 }
 
+// resolveEndpointArg replaces the endpoint argument (slug, name or configured
+// URL) with the configured endpoint's URL, and refuses one that names no
+// configured endpoint. Every query a tool sends goes to that URL, so a caller
+// can never make the server send a request to a host of its choosing (SSRF).
+func (tc *toolContext) resolveEndpointArg(req goMcp.CallToolRequest) (goMcp.CallToolRequest, *goMcp.CallToolResult) {
+	raw := getStringParam(req, "endpoint")
+	if raw == "" {
+		return req, nil
+	}
+	ep := tc.endpointConfig(raw)
+	if ep == nil {
+		return req, goMcp.NewToolResultError("unknown endpoint: pass a slug from list_endpoints")
+	}
+	args := make(map[string]any, len(req.GetArguments())+1)
+	for k, v := range req.GetArguments() {
+		args[k] = v
+	}
+	args["endpoint"] = ep.URL
+	req.Params.Arguments = args
+	req.Params.RawArguments = nil
+	return req, nil
+}
+
+// queryContext bounds a tool's queries by the configured query timeout unless
+// the caller already set a deadline (the chat sets its own).
+func (tc *toolContext) queryContext(ctx context.Context) (context.Context, context.CancelFunc) {
+	if _, ok := ctx.Deadline(); ok || tc.cfg.GetTimeout() <= 0 {
+		return context.WithCancel(ctx)
+	}
+	return context.WithTimeout(ctx, tc.cfg.GetTimeout())
+}
+
 // --- helper: execute one query and wrap in toolResult ---
 
 func (tc *toolContext) run(ctx context.Context, query, endpoint string, resolveLabels bool) toolResult {
-	result, _ := tc.preprocessor.ExecuteQuery(query, resolveLabels, "", endpoint)
+	ctx, cancel := tc.queryContext(ctx)
+	defer cancel()
+	result, _ := tc.preprocessor.ExecuteQueryWithContext(ctx, query, resolveLabels, "", endpoint)
 
 	rows := make([]map[string]any, 0, len(result.Bindings))
 	for _, binding := range result.Bindings {
@@ -165,6 +203,7 @@ func getBoolParam(request goMcp.CallToolRequest, name string, defaultVal bool) b
 // browse; the others are not even named (UA-48).
 func (tc *toolContext) handleListEndpoints(ctx context.Context, _ goMcp.CallToolRequest) (*goMcp.CallToolResult, error) {
 	type endpointInfo struct {
+		Slug    string `json:"slug"`
 		Name    string `json:"name"`
 		URL     string `json:"url"`
 		Default bool   `json:"default"`
@@ -176,6 +215,7 @@ func (tc *toolContext) handleListEndpoints(ctx context.Context, _ goMcp.CallTool
 			continue
 		}
 		endpoints = append(endpoints, endpointInfo{
+			Slug:    ep.Slug,
 			Name:    ep.Name,
 			URL:     ep.URL,
 			Default: ep.Default,
@@ -215,11 +255,13 @@ func (tc *toolContext) handleListPrefixes(_ context.Context, _ goMcp.CallToolReq
 }
 
 // handleCheckEndpoint runs ASK {} to test endpoint reachability.
-func (tc *toolContext) handleCheckEndpoint(_ context.Context, request goMcp.CallToolRequest) (*goMcp.CallToolResult, error) {
+func (tc *toolContext) handleCheckEndpoint(ctx context.Context, request goMcp.CallToolRequest) (*goMcp.CallToolResult, error) {
 	endpoint := getStringParam(request, "endpoint")
 
 	start := time.Now()
-	result, _ := tc.preprocessor.ExecuteQuery(queryCheckEndpoint, false, "", endpoint)
+	ctx, cancel := tc.queryContext(ctx)
+	defer cancel()
+	result, _ := tc.preprocessor.ExecuteQueryWithContext(ctx, queryCheckEndpoint, false, "", endpoint)
 	latency := time.Since(start)
 
 	var status string

@@ -182,19 +182,37 @@ func (p *Preprocessor) FinalizeQuery(query string, acceptLanguage string, endpoi
 
 // --- Endpoint resolution ---
 
-// resolveEndpoint determines which endpoint URL to use
-// Priority: 1) Named endpoint lookup, 2) Direct URL, 3) Default
-// a direct URL can be provided in the template <sparql-query endpoint="https://dbpedia.org/sparql">
-// the end client can also provide a identifier for a named endpoint
-func (p *Preprocessor) resolveEndpoint(endpointAttr string) string {
+// resolveEndpoint maps an endpoint argument to the URL to query: "" is the
+// default endpoint, a configured name maps to its URL, and a configured URL
+// maps to itself. Anything else is refused (ok false), never sent: the
+// argument can come from an MCP caller, and passing an unknown URL through
+// would let any caller make this server send requests to any host (SSRF).
+func (p *Preprocessor) resolveEndpoint(endpointAttr string) (string, bool) {
 	if endpointAttr == "" {
-		return p.config.EndpointURL
+		return p.config.EndpointURL, true
 	}
 	if url, exists := p.config.NamedEndpoints[endpointAttr]; exists {
-		return url
+		return url, true
 	}
-	return endpointAttr // direct URL provided in query attribute (e.g., endpoint="https://dbpedia.org/sparql")
+	if endpointAttr == p.config.EndpointURL {
+		return endpointAttr, true
+	}
+	for _, url := range p.config.NamedEndpoints {
+		if url == endpointAttr {
+			return url, true
+		}
+	}
+	return "", false
 }
+
+// errEndpointNotConfigured is returned for an endpoint argument that names no
+// configured endpoint. The message does not echo the argument.
+var errEndpointNotConfigured = errors.New("endpoint is not configured; use a configured endpoint name or slug")
+
+// maxResponseBytes bounds a SPARQL response read into memory. Working-set
+// tables fetch up to 20000 rows, so it is generous; a larger response fails
+// with an explicit error instead of exhausting memory.
+const maxResponseBytes = 128 << 20
 
 // --- send actual query ---
 
@@ -244,12 +262,18 @@ func (p *Preprocessor) querySparqlEndpoint(ctx context.Context, endpointURL, que
 		return nil, fmt.Errorf("HTTP error: %d %s", resp.StatusCode, resp.Status)
 	}
 
-	body, err := io.ReadAll(resp.Body)
+	body, err := io.ReadAll(io.LimitReader(resp.Body, maxResponseBytes+1))
 	if err != nil {
 		log.Error("failed to read response body",
 			slog.String("error", err.Error()),
 			slog.String("endpoint", endpointURL))
 		return nil, fmt.Errorf("failed to read response body: %w", err)
+	}
+	if len(body) > maxResponseBytes {
+		log.Error("SPARQL response too large",
+			slog.Int("limit_bytes", maxResponseBytes),
+			slog.String("endpoint", endpointURL))
+		return nil, fmt.Errorf("response larger than %d MiB", maxResponseBytes>>20)
 	}
 
 	return body, nil
@@ -289,7 +313,10 @@ func simplifyBindings(resp sparqlResponse) QueryResult {
 // executeQueryWithContext executes a SPARQL query using the provided context (supports cancellation/timeout)
 func (p *Preprocessor) executeQueryWithContext(ctx context.Context, query string, resolveLabels bool, acceptLanguage string, endpoint string, opts ...Option) (QueryResult, error) {
 	settings := newOptions(opts)
-	targetEndpoint := p.resolveEndpoint(endpoint)
+	targetEndpoint, ok := p.resolveEndpoint(endpoint)
+	if !ok {
+		return QueryResult{Error: errEndpointNotConfigured.Error(), Query: query}, errEndpointNotConfigured
+	}
 	finalizedQuery := p.finalizeQuery(query, acceptLanguage, targetEndpoint)
 
 	response, err := p.querySparqlEndpoint(ctx, targetEndpoint, finalizedQuery)
@@ -384,11 +411,14 @@ func (p *Preprocessor) ExecuteQueriesParallelN(queries []ExtractedQuery, maxConc
 			case <-ctx.Done():
 				resultsChan <- queryExecutionResult{
 					ID: query.ID,
-					Result: QueryResult{
-						Error:    "Query timeout exceeded",
-						Query:    p.finalizeQuery(query.Query, acceptLanguage, p.resolveEndpoint(query.Endpoint)),
-						Endpoint: p.resolveEndpoint(query.Endpoint),
-					},
+					Result: func() QueryResult {
+						ep, _ := p.resolveEndpoint(query.Endpoint)
+						return QueryResult{
+							Error:    "Query timeout exceeded",
+							Query:    p.finalizeQuery(query.Query, acceptLanguage, ep),
+							Endpoint: ep,
+						}
+					}(),
 				}
 				return
 			default:

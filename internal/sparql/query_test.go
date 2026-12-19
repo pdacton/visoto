@@ -369,3 +369,30 @@ func TestFinalizeQueryEndpointPrefixes(t *testing.T) {
 		}
 	}
 }
+
+// TestResolveEndpointRefusesUnconfiguredURLs keeps the query layer from
+// sending a request to any URL that is not a configured endpoint (SSRF).
+func TestResolveEndpointRefusesUnconfiguredURLs(t *testing.T) {
+	p := New(QueryInput{
+		EndpointURL:    "https://default.example/sparql",
+		NamedEndpoints: map[string]string{"Other": "https://other.example/sparql"},
+	})
+	for in, want := range map[string]string{
+		"":                               "https://default.example/sparql",
+		"Other":                          "https://other.example/sparql",
+		"https://other.example/sparql":   "https://other.example/sparql",
+		"https://default.example/sparql": "https://default.example/sparql",
+	} {
+		if got, ok := p.resolveEndpoint(in); !ok || got != want {
+			t.Errorf("resolveEndpoint(%q) = %q, %v; want %q", in, got, ok, want)
+		}
+	}
+	for _, in := range []string{"http://127.0.0.1:7001/", "https://evil.example/sparql", "other"} {
+		if got, ok := p.resolveEndpoint(in); ok {
+			t.Errorf("resolveEndpoint(%q) = %q, want refusal", in, got)
+		}
+	}
+	if _, err := p.ExecuteQuery("ASK {}", false, "", "http://127.0.0.1:1/"); err != errEndpointNotConfigured {
+		t.Errorf("ExecuteQuery on an unconfigured URL: err = %v, want errEndpointNotConfigured", err)
+	}
+}
