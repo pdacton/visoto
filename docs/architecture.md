@@ -164,7 +164,9 @@ an edition with user accounts plugs into (`app.Main(plugins...)`):
   ~2.3 GB of RAM to compile and stalled image builds on the production host.
   It sends only the caller's key.
 - **Assets.** An edition replaces `templates/layout/extensions.html` (empty
-  `extensionHead` / `extensionTopbar` / `extensionScripts` slots) and adds
+  `extensionHead` / `extensionUserTrigger` / `extensionUserMenuTop` /
+  `extensionUserMenuBottom` / `extensionHelpMenu` / `extensionFooterLinks` /
+  `extensionScripts` slots) and adds
   catalogs under `locales/<edition>/<code>.toml`, which are merged over the
   core's, by layering its asset directories over the core's at build time.
 
