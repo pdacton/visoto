@@ -18,11 +18,57 @@
     <div class="timeline-event-icon bg-primary-lt"><i data-lucide="sparkles" style="width: 1.25rem; height: 1.25rem;"></i></div>
     <div class="card timeline-event-card">
       <div class="card-body">
-        <h3 class="mb-3 d-flex align-items-center">{{ t "page.whatsnew.month.202610" "October 2026" }} <span class="badge bg-primary-lt ms-2">{{ t "page.whatsnew.latest" "Latest" }}</span></h3>
+        <h3 class="mb-3 d-flex align-items-center">{{ t "page.whatsnew.month.202612" "December 2026" }} <span class="badge bg-primary-lt ms-2">{{ t "page.whatsnew.latest" "Latest" }}</span></h3>
+        <ul class="list-unstyled mb-0">
+          <li class="d-flex gap-2 mb-2"><i data-lucide="monitor" style="width: 1rem; height: 1rem;" class="text-green flex-shrink-0 mt-1" title="{{ t "page.whatsnew.cat.website" "Website" }}"></i><span>{{ t "page.whatsnew.topbarMenus" "The topbar is regrouped into four menus: data source (switch sources, named graphs, upload, monitoring), Otto, Help and your own settings for language and dark mode" }}</span></li>
+          <li class="d-flex gap-2 mb-2"><i data-lucide="bot" style="width: 1rem; height: 1rem;" class="text-pink flex-shrink-0 mt-1" title="{{ t "page.whatsnew.cat.ai" "AI" }}"></i><span>{{ t "page.whatsnew.ottoModelPicker" "Choose the AI model behind Otto, from fast to most capable, right in the chat panel" }}</span></li>
+          <li class="d-flex gap-2 mb-2"><i data-lucide="bot" style="width: 1rem; height: 1rem;" class="text-pink flex-shrink-0 mt-1" title="{{ t "page.whatsnew.cat.ai" "AI" }}"></i><span>{{ t "page.whatsnew.ottoSteps" "Otto shows each step while it searches the data, answers in the language of your question, and always ends with an answer from what it found" }}</span></li>
+          <li class="d-flex gap-2 mb-2"><i data-lucide="layout-template" style="width: 1rem; height: 1rem;" class="text-azure flex-shrink-0 mt-1" title="{{ t "page.whatsnew.cat.templates" "Templates" }}"></i><span>{{ t "page.whatsnew.plaziCatalogueOfLife" "Plazi taxon name and concept pages show their place in the Catalogue of Life tree" }}</span></li>
+        </ul>
+      </div>
+    </div>
+  </li>
+  <li class="timeline-event">
+    <div class="timeline-event-icon bg-cyan-lt"><i data-lucide="calendar" style="width: 1.25rem; height: 1.25rem;"></i></div>
+    <div class="card timeline-event-card">
+      <div class="card-body">
+        <h3 class="mb-3 d-flex align-items-center">{{ t "page.whatsnew.month.202611" "November 2026" }}</h3>
+        <ul class="list-unstyled mb-0">
+          <li class="d-flex gap-2 mb-2"><i data-lucide="monitor" style="width: 1rem; height: 1rem;" class="text-green flex-shrink-0 mt-1" title="{{ t "page.whatsnew.cat.website" "Website" }}"></i><span>{{ t "page.whatsnew.searchIriCurie" "Search opens a pasted IRI or CURIE directly and suggests matching labels and classes as you type" }}</span></li>
+          <li class="d-flex gap-2 mb-2"><i data-lucide="monitor" style="width: 1rem; height: 1rem;" class="text-green flex-shrink-0 mt-1" title="{{ t "page.whatsnew.cat.website" "Website" }}"></i><span>{{ t "page.whatsnew.homeHeadlineFigures" "The home page leads with four headline figures for LINDAS: datasets, cubes, observations and concepts" }}</span></li>
+          <li class="d-flex gap-2 mb-2"><i data-lucide="puzzle" style="width: 1rem; height: 1rem;" class="text-orange flex-shrink-0 mt-1" title="{{ t "page.whatsnew.cat.partials" "Partials & components" }}"></i><span>{{ t "page.whatsnew.classTrend30Days" "The class list shows how each class grew or shrank over the last 30 days, and lists types that are used but never declared" }}</span></li>
+          <li class="d-flex gap-2 mb-2"><i data-lucide="layout-template" style="width: 1rem; height: 1rem;" class="text-azure flex-shrink-0 mt-1" title="{{ t "page.whatsnew.cat.templates" "Templates" }}"></i><span>{{ t "page.whatsnew.metadataRegistryPages" "Pages for the metadata registry and auto-profiling: data elements, value domains, data element concepts, properties and data structures" }}</span></li>
+          <li class="d-flex gap-2 mb-2"><i data-lucide="waypoints" style="width: 1rem; height: 1rem;" class="text-purple flex-shrink-0 mt-1" title="{{ t "page.whatsnew.cat.graph" "Graph explorer" }}"></i><span>{{ t "page.whatsnew.graphTablerTouch" "The graph explorer got a fresh look that matches the rest of Visoto, dark mode included, and works by touch: pinch to zoom, two fingers to pan" }}</span></li>
+          <li class="d-flex gap-2 mb-2"><i data-lucide="waypoints" style="width: 1rem; height: 1rem;" class="text-purple flex-shrink-0 mt-1" title="{{ t "page.whatsnew.cat.graph" "Graph explorer" }}"></i><span>{{ t "page.whatsnew.graphModelConnections" "The connections panel separates model links from data links and shows their direction" }}</span></li>
+          <li class="d-flex gap-2 mb-2"><i data-lucide="monitor" style="width: 1rem; height: 1rem;" class="text-green flex-shrink-0 mt-1" title="{{ t "page.whatsnew.cat.website" "Website" }}"></i><span>{{ t "page.whatsnew.iconsByVocabulary" "Resource icons were redrawn on one grid and sorted by vocabulary, with new icons for archives and the metadata registry" }}</span></li>
+          <li class="d-flex gap-2 mb-2"><i data-lucide="monitor" style="width: 1rem; height: 1rem;" class="text-green flex-shrink-0 mt-1" title="{{ t "page.whatsnew.cat.website" "Website" }}"></i><span>{{ t "page.whatsnew.feedbackButton" "Send feedback opens a prefilled GitHub issue" }}</span></li>
+          <li class="d-flex gap-2 mb-2"><i data-lucide="server" style="width: 1rem; height: 1rem;" class="text-secondary flex-shrink-0 mt-1" title="{{ t "page.whatsnew.cat.backend" "Backend" }}"></i><span>{{ t "page.whatsnew.uploadOntologies" "Uploads can declare SHACL, cube.link, QUDT or XSD as their ontology, and a vocabulary without an owl:Ontology gets one" }}</span></li>
+        </ul>
+      </div>
+    </div>
+  </li>
+  <li class="timeline-event">
+    <div class="timeline-event-icon bg-indigo-lt"><i data-lucide="calendar" style="width: 1.25rem; height: 1.25rem;"></i></div>
+    <div class="card timeline-event-card">
+      <div class="card-body">
+        <h3 class="mb-3 d-flex align-items-center">{{ t "page.whatsnew.month.202610" "October 2026" }}</h3>
         <ul class="list-unstyled mb-0">
           <li class="d-flex gap-2 mb-2"><i data-lucide="monitor" style="width: 1rem; height: 1rem;" class="text-green flex-shrink-0 mt-1" title="{{ t "page.whatsnew.cat.website" "Website" }}"></i><span>{{ t "page.whatsnew.newAboutPage" "A new About page, and a tidier topbar: settings behind a gear, About and What's New under the ⋮ menu" }}</span></li>
           <li class="d-flex gap-2 mb-2"><i data-lucide="server" style="width: 1rem; height: 1rem;" class="text-secondary flex-shrink-0 mt-1" title="{{ t "page.whatsnew.cat.backend" "Backend" }}"></i><span>{{ t "page.whatsnew.oneBestLabel" "Every resource now shows one best label, picked for your language" }}</span></li>
           <li class="d-flex gap-2 mb-2"><i data-lucide="server" style="width: 1rem; height: 1rem;" class="text-secondary flex-shrink-0 mt-1" title="{{ t "page.whatsnew.cat.backend" "Backend" }}"></i><span>{{ t "page.whatsnew.perEndpointPrefixes" "Endpoints can redeclare prefixes, so terms such as schema: resolve correctly on every knowledge graph" }}</span></li>
+          <li class="d-flex gap-2 mb-2"><i data-lucide="layout-template" style="width: 1rem; height: 1rem;" class="text-azure flex-shrink-0 mt-1" title="{{ t "page.whatsnew.cat.templates" "Templates" }}"></i><span>{{ t "page.whatsnew.shaclShapePages" "Pages for SHACL shapes, with a plain-language summary of what each shape requires" }}</span></li>
+          <li class="d-flex gap-2 mb-2"><i data-lucide="puzzle" style="width: 1rem; height: 1rem;" class="text-orange flex-shrink-0 mt-1" title="{{ t "page.whatsnew.cat.partials" "Partials & components" }}"></i><span>{{ t "page.whatsnew.blankNodeTree" "Blank nodes unfold as a tree on resource pages" }}</span></li>
+          <li class="d-flex gap-2 mb-2"><i data-lucide="layout-template" style="width: 1rem; height: 1rem;" class="text-azure flex-shrink-0 mt-1" title="{{ t "page.whatsnew.cat.templates" "Templates" }}"></i><span>{{ t "page.whatsnew.dblpEndpoint" "A new data source: the dblp computer-science bibliography, with its own home page and templates" }}</span></li>
+          <li class="d-flex gap-2 mb-2"><i data-lucide="layout-template" style="width: 1rem; height: 1rem;" class="text-azure flex-shrink-0 mt-1" title="{{ t "page.whatsnew.cat.templates" "Templates" }}"></i><span>{{ t "page.whatsnew.orgDatasetPages" "Pages for organisations and DCAT datasets, showing their I14Y data structures" }}</span></li>
+          <li class="d-flex gap-2 mb-2"><i data-lucide="layout-template" style="width: 1rem; height: 1rem;" class="text-azure flex-shrink-0 mt-1" title="{{ t "page.whatsnew.cat.templates" "Templates" }}"></i><span>{{ t "page.whatsnew.propertyGraphPages" "Properties and named graphs get their own pages" }}</span></li>
+          <li class="d-flex gap-2 mb-2"><i data-lucide="waypoints" style="width: 1rem; height: 1rem;" class="text-purple flex-shrink-0 mt-1" title="{{ t "page.whatsnew.cat.graph" "Graph explorer" }}"></i><span>{{ t "page.whatsnew.ontologyDiagramGroups" "Ontology diagrams group external classes and show which classes specialise which" }}</span></li>
+          <li class="d-flex gap-2 mb-2"><i data-lucide="waypoints" style="width: 1rem; height: 1rem;" class="text-purple flex-shrink-0 mt-1" title="{{ t "page.whatsnew.cat.graph" "Graph explorer" }}"></i><span>{{ t "page.whatsnew.graphExpandSelected" "Expand one property on all selected graph nodes at once" }}</span></li>
+          <li class="d-flex gap-2 mb-2"><i data-lucide="puzzle" style="width: 1rem; height: 1rem;" class="text-orange flex-shrink-0 mt-1" title="{{ t "page.whatsnew.cat.partials" "Partials & components" }}"></i><span>{{ t "page.whatsnew.flowcharts" "Flowcharts drawn straight from SPARQL" }}</span></li>
+          <li class="d-flex gap-2 mb-2"><i data-lucide="monitor" style="width: 1rem; height: 1rem;" class="text-green flex-shrink-0 mt-1" title="{{ t "page.whatsnew.cat.website" "Website" }}"></i><span>{{ t "page.whatsnew.apiDocs" "Every API route is documented and can be tried out on the API page" }}</span></li>
+          <li class="d-flex gap-2 mb-2"><i data-lucide="monitor" style="width: 1rem; height: 1rem;" class="text-green flex-shrink-0 mt-1" title="{{ t "page.whatsnew.cat.website" "Website" }}"></i><span>{{ t "page.whatsnew.sidebarTree" "Sidebar submenus open as a tree, with an icon for each class" }}</span></li>
+          <li class="d-flex gap-2 mb-2"><i data-lucide="monitor" style="width: 1rem; height: 1rem;" class="text-green flex-shrink-0 mt-1" title="{{ t "page.whatsnew.cat.website" "Website" }}"></i><span>{{ t "page.whatsnew.mobileHeader" "A reworked mobile header, with a view menu and a search that folds away" }}</span></li>
+          <li class="d-flex gap-2 mb-2"><i data-lucide="puzzle" style="width: 1rem; height: 1rem;" class="text-orange flex-shrink-0 mt-1" title="{{ t "page.whatsnew.cat.partials" "Partials & components" }}"></i><span>{{ t "page.whatsnew.rememberCollapsedCards" "Relationship cards open by default, and the ones you collapse stay collapsed" }}</span></li>
+          <li class="d-flex gap-2 mb-2"><i data-lucide="monitor" style="width: 1rem; height: 1rem;" class="text-green flex-shrink-0 mt-1" title="{{ t "page.whatsnew.cat.website" "Website" }}"></i><span>{{ t "page.whatsnew.httpErrorsExplained" "When a graph, map or table fails to load, the error says what went wrong in plain words" }}</span></li>
         </ul>
       </div>
     </div>
