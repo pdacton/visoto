@@ -59,6 +59,26 @@ header.navbar .nav-link:hover {
     background-color: var(--tblr-bg-surface-secondary);
 }
 
+/* Labelled topbar buttons (data source, Otto): outlined, so they read as the
+   two controls that change what the page shows, apart from the icon menus. */
+header.navbar .nav-link.topbar-pill {
+    padding: 0.375rem 0.75rem;
+    border: 1px solid var(--tblr-border-color);
+}
+
+/* The endpoint list can be long; the tools under it stay in view. */
+.topbar-data-source-menu {
+    min-width: 17rem;
+}
+.topbar-data-source-menu .topbar-endpoint-list {
+    max-height: 18rem;
+    overflow-y: auto;
+}
+
+.topbar-user-menu {
+    min-width: 16rem;
+}
+
 /* The topbar sits flush against the page surface, so scrolled content would
    otherwise slide under it with no visible boundary. The shadow is applied by
    page-init.js only while the page is scrolled, keeping the chrome flat at rest. */

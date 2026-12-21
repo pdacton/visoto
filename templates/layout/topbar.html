@@ -16,6 +16,43 @@
       <span class="d-none d-md-inline">visoto</span>
     </a>
 
+    <!-- Theme launcher. Conditional on the lindas tag rather than a slug: the
+         three LINDAS endpoints (prod/int/test) share the tag, and these subject
+         pages only have data there. -->
+    {{ if eq .EndpointTag "lindas" }}
+    <div class="nav-item dropdown flex-shrink-0" id="theme-menu">
+      <a href="#" class="nav-link" data-bs-toggle="dropdown" data-bs-placement="bottom" role="button" aria-expanded="false" aria-label="{{ t "topbar.themes" "Themes" }}" data-bs-original-title="{{ t "topbar.themes" "Themes" }}">
+        <!-- Inline rather than data-lucide: lucide's "grip" uses this same 3x3
+             grid but draws it as r=1 stroked dots, which reads too light next to
+             the other topbar icons; these are filled at r=2. currentColor keeps
+             it in step with them. -->
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" class="icon" aria-hidden="true" focusable="false">
+          <circle cx="5" cy="5" r="2"/><circle cx="12" cy="5" r="2"/><circle cx="19" cy="5" r="2"/>
+          <circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/>
+          <circle cx="5" cy="19" r="2"/><circle cx="12" cy="19" r="2"/><circle cx="19" cy="19" r="2"/>
+        </svg>
+      </a>
+      <div class="dropdown-menu vs-theme-menu">
+        <div class="vs-theme-header">
+          <div class="vs-theme-header-title">{{ t "topbar.themes" "Themes" }}</div>
+          <div class="vs-theme-header-subtitle">{{ t "topbar.themesDescription" "Discover LINDAS content by theme" }}</div>
+        </div>
+        <!-- Tiles live in partials/theme-tiles.html, shared with the homepage. -->
+        <div class="vs-theme-grid">
+          {{ template "themeTiles1" (dict "itemClass" "dropdown-item") }}
+        </div>
+        <div class="dropdown-divider"></div>
+        <div class="vs-theme-grid">
+          {{ template "themeTiles2" (dict "itemClass" "dropdown-item") }}
+        </div>
+        <div class="dropdown-divider"></div>
+        <div class="vs-theme-grid">
+          {{ template "themeTiles3" (dict "itemClass" "dropdown-item") }}
+        </div>
+      </div>
+    </div>
+    {{ end }}
+
     <!-- search field -->
     <div class="nav-item topbar-search mx-auto">
       <!-- data-str-*: strings for the suggestion list (static/js/search-suggest.js). -->
@@ -70,198 +107,155 @@
       </button>
     </div>
 
-    <!-- Theme launcher. Conditional on the lindas tag rather than a slug: the
-         three LINDAS endpoints (prod/int/test) share the tag, and these subject
-         pages only have data there. -->
-    {{ if eq .EndpointTag "lindas" }}
-    <div class="nav-item dropdown flex-shrink-0" id="theme-menu">
-      <a href="#" class="nav-link" data-bs-toggle="dropdown" data-bs-placement="bottom" role="button" aria-expanded="false" aria-label="{{ t "topbar.themes" "Themes" }}" data-bs-original-title="{{ t "topbar.themes" "Themes" }}">
-        <!-- Inline rather than data-lucide: lucide's "grip" uses this same 3x3
-             grid but draws it as r=1 stroked dots, which reads too light next to
-             the other topbar icons; these are filled at r=2. currentColor keeps
-             it in step with them. -->
-        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" class="icon" aria-hidden="true" focusable="false">
-          <circle cx="5" cy="5" r="2"/><circle cx="12" cy="5" r="2"/><circle cx="19" cy="5" r="2"/>
-          <circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/>
-          <circle cx="5" cy="19" r="2"/><circle cx="12" cy="19" r="2"/><circle cx="19" cy="19" r="2"/>
-        </svg>
-      </a>
-      <div class="dropdown-menu dropdown-menu-end vs-theme-menu">
-        <div class="vs-theme-header">
-          <div class="vs-theme-header-title">{{ t "topbar.themes" "Themes" }}</div>
-          <div class="vs-theme-header-subtitle">{{ t "topbar.themesDescription" "Discover LINDAS content by theme" }}</div>
-        </div>
-        <!-- Tiles live in partials/theme-tiles.html, shared with the homepage. -->
-        <div class="vs-theme-grid">
-          {{ template "themeTiles1" (dict "itemClass" "dropdown-item") }}
-        </div>
-        <div class="dropdown-divider"></div>
-        <div class="vs-theme-grid">
-          {{ template "themeTiles2" (dict "itemClass" "dropdown-item") }}
-        </div>
-        <div class="dropdown-divider"></div>
-        <div class="vs-theme-grid">
-          {{ template "themeTiles3" (dict "itemClass" "dropdown-item") }}
-        </div>
-      </div>
-    </div>
-    {{ end }}
-
-    <div class="d-flex align-items-center flex-shrink-0">
-      <!-- SPARQL Endpoint selector.
-           Desktop-only as a visible control, but the <select> stays in the DOM at
-           every width: endpoint-switcher.js treats it as the single source of
-           truth for the active slug. On narrow screens the same select is driven
-           by the endpoint entries in the settings menu below. -->
+    <div class="d-flex align-items-center flex-shrink-0 gap-1">
+      <!-- Data source menu: the endpoint list, then the tools that act on the
+           selected endpoint. The hidden <select> stays the single source of
+           truth for the active slug (endpoint-switcher.js); the menu entries
+           drive it. -->
       {{ if .SparqlEndpoints }}
-      <div class="nav-item me-2 d-none d-md-flex align-items-center">
-        <!-- Option values are endpoint slugs — the only endpoint identifier used on
-             the wire (?endpoint= param, selectedEndpoint cookie). -->
-        <select class="form-select form-select-sm" id="endpoint-selector" name="endpoint" style="width: auto;" data-bs-toggle="tooltip" data-bs-placement="bottom" aria-label="{{ t "topbar.selectEndpoint" "Select SPARQL endpoint" }}" data-bs-original-title="{{ t "topbar.selectEndpoint" "Select SPARQL endpoint" }}">
+      <div class="nav-item dropdown" id="data-source-menu">
+        <a href="#" class="nav-link topbar-pill d-flex align-items-center gap-2" data-bs-toggle="dropdown" role="button" aria-expanded="false" aria-label="{{ t "topbar.selectEndpoint" "Select SPARQL endpoint" }}">
+          <i data-lucide="database" class="icon" aria-hidden="true"></i>
+          <span class="d-none d-md-inline text-truncate" style="max-width: 14rem" id="endpoint-current">{{ range .SparqlEndpoints }}{{ if eq .Slug $.SelectedEndpointSlug }}{{ .Name }}{{ end }}{{ end }}</span>
+          <i data-lucide="chevron-down" class="icon icon-sm d-none d-md-inline" aria-hidden="true"></i>
+        </a>
+        <div class="dropdown-menu dropdown-menu-end topbar-data-source-menu">
+          <h6 class="dropdown-header">{{ t "topbar.dataSource" "Data source" }}</h6>
+          <div class="topbar-endpoint-list" data-endpoint-menu-list>
+            {{ range .SparqlEndpoints }}
+            <a class="dropdown-item endpoint-menu-item{{ if eq .Slug $.SelectedEndpointSlug }} active{{ end }}" href="#" data-endpoint-slug="{{ .Slug }}">
+              <i data-lucide="{{ if eq .Slug $.SelectedEndpointSlug }}check{{ else }}database{{ end }}" class="icon dropdown-item-icon"></i>{{ .Name }}
+            </a>
+            {{ end }}
+          </div>
+          <div class="dropdown-divider"></div>
+          <h6 class="dropdown-header">{{ t "topbar.thisDataSource" "This data source" }}</h6>
+          <!-- Writing tools only where visoto may write (SparqlEndpoint.Writable).
+               An edition with accounts also hides [data-requires-upload] from
+               visitors without the upload right. -->
+          {{ range .SparqlEndpoints }}{{ if and (eq .Slug $.SelectedEndpointSlug) .Writable }}
+          <a class="dropdown-item" href="#" data-bs-toggle="modal" data-bs-target="#namedGraphsModal" data-requires-upload>
+            <i data-lucide="layers" class="icon dropdown-item-icon"></i>{{ t "topbar.namedGraphs" "Named graphs" }}
+          </a>
+          <a class="dropdown-item" href="#" data-bs-toggle="modal" data-bs-target="#uploadDataModal" data-requires-upload>
+            <i data-lucide="upload" class="icon dropdown-item-icon"></i>{{ t "topbar.uploadData" "Upload data" }}
+          </a>
+          {{ end }}{{ end }}
+          <a class="dropdown-item" href="/monitoring">
+            <i data-lucide="chart-line" class="icon dropdown-item-icon"></i>{{ t "topbar.monitoring" "Monitoring" }}
+          </a>
+          <a class="dropdown-item" href="#" id="clear-cache-btn">
+            <i data-lucide="refresh-cw" class="icon dropdown-item-icon"></i>{{ t "topbar.clearCache" "Reload cached results" }}
+          </a>
+        </div>
+        <select class="d-none" id="endpoint-selector" name="endpoint" aria-hidden="true" tabindex="-1">
           {{ range .SparqlEndpoints }}
             <option value="{{ .Slug }}"{{ if eq .Slug $.SelectedEndpointSlug }} selected{{ end }}>{{ .Name }}</option>
           {{ end }}
         </select>
       </div>
       {{ end }}
-      <!-- UI language selector -->
-      {{ with siteLanguages }}
-      <div class="nav-item dropdown me-2 d-flex align-items-center">
-        <!-- A Tabler dropdown rather than a styled <select>: a select's closed
-             width is set by its widest option, which left a gap next to a
-             two-letter code. This sizes to the active label instead.
 
-             The <select> below is kept, hidden: it is the language's state
-             holder, which activeSiteLang() reads to put ?lang= on every /api
-             request and knownSiteLang() reads to validate a stored cookie. The
-             menu items drive it, exactly as the mobile endpoint list drives the
-             endpoint <select>. -->
-        <a href="#" class="nav-link px-2 py-1 d-flex align-items-center gap-1" id="site-lang-toggle" data-bs-toggle="dropdown" data-bs-auto-close="true" role="button" aria-expanded="false" aria-label="{{ t "topbar.selectLanguage" "Select language" }}">
-          <span id="site-lang-current">{{ range . }}{{ if .Selected }}{{ .Label }}{{ end }}{{ end }}</span>
-          <i data-lucide="chevron-down" class="icon icon-sm" aria-hidden="true"></i>
+      <!-- Otto: on phones it moves into the user menu so the bar fits 360px. -->
+      <div class="nav-item d-none d-sm-flex">
+        <a href="#" id="right-sidebar-toggle" class="nav-link topbar-pill d-flex align-items-center gap-2" data-bs-toggle="tooltip" data-bs-placement="bottom" aria-label="{{ t "topbar.assistant" "Otto, the assistant" }}" data-bs-original-title="{{ t "topbar.assistant" "Otto, the assistant" }}">
+          <i data-lucide="bot" class="icon"></i><span class="d-none d-lg-inline">{{ t "topbar.otto" "Otto" }}</span>
+        </a>
+      </div>
+
+      {{ if .ResourceIRI }}
+      <!-- Phones only: stand-in for the header's view button group (header.html);
+           static/js/resource-view-toggle.js wires the items to its radios. -->
+      <div class="nav-item dropdown d-sm-none">
+        <a href="#" class="nav-link" data-bs-toggle="dropdown" role="button" aria-expanded="false" aria-label="{{ t "header.viewMode" "View mode" }}">
+          <i data-lucide="eye" class="icon"></i>
         </a>
         <div class="dropdown-menu dropdown-menu-end">
-          {{ range . }}
-          <a class="dropdown-item site-lang-item{{ if .Selected }} active{{ end }}" href="#" data-lang-code="{{ .Code }}">
-            <i data-lucide="{{ if .Selected }}check{{ else }}languages{{ end }}" class="icon dropdown-item-icon"></i>{{ .Name }}
-          </a>
-          {{ end }}
-        </div>
-        <!-- Option values are the site-lang cookie values; "" is the deliberate
-             "no language" choice, not a missing option. The selection is rendered
-             server-side from the resolved language — language-switcher.js only
-             writes the cookie, it never fixes up the selection. -->
-        <select class="d-none" id="site-lang-selector" name="site-lang" aria-hidden="true" tabindex="-1">
-          {{ range . }}
-            <option value="{{ .Code }}"{{ if .Selected }} selected{{ end }}>{{ .Label }}</option>
-          {{ end }}
-        </select>
-      </div>
-      {{ end }}
-      <!-- darkmode button; on phones it moves into the settings menu
-           ([data-theme-toggle] there) so the topbar fits 360px -->
-      <div class="nav-item d-none d-sm-flex">
-        <a href="#" id="theme-toggle" class="nav-link" data-bs-toggle="tooltip" data-bs-placement="bottom" aria-label="{{ t "topbar.enableDarkMode" "Enable dark mode" }}" data-bs-original-title="{{ t "topbar.enableDarkMode" "Enable dark mode" }}">
-          <i id="theme-icon" data-lucide="moon" aria-hidden="true" class="icon"></i>
-        </a>
-      </div>
-      <!-- assistant button -->
-      <div class="nav-item d-none d-sm-flex">
-        <a href="#" id="right-sidebar-toggle" class="nav-link" data-bs-toggle="tooltip" data-bs-placement="bottom" aria-label="{{ t "topbar.assistant" "Otto, the assistant" }}" data-bs-original-title="{{ t "topbar.assistant" "Otto, the assistant" }}">
-          <i data-lucide="bot" class="icon"></i>
-        </a>
-      </div>
-      <!-- feedback button: opens #feedbackModal, which hands off to a prefilled
-           GitHub issue (static/js/feedback.js). Hidden when feedback_url is unset. -->
-      {{ if feedbackURL }}
-      <div class="nav-item d-none d-sm-flex">
-        <a href="#" class="nav-link" data-bs-toggle="modal" data-bs-target="#feedbackModal" title="{{ t "feedback.button" "Send feedback" }}" aria-label="{{ t "feedback.button" "Send feedback" }}">
-          <i data-lucide="message-square-heart" class="icon"></i>
-        </a>
-      </div>
-      {{ end }}
-      {{ template "extensionTopbar" . }}
-      <!-- settings menu -->
-      <div class="nav-item dropdown">
-        <a href="#" class="nav-link" data-bs-toggle="dropdown" data-bs-placement="bottom" aria-label="{{ t "topbar.openSettings" "Open settings menu" }}" data-bs-original-title="{{ t "topbar.settings" "Settings" }}">
-          <i data-lucide="settings" class="icon"></i>
-        </a>
-        <div class="dropdown-menu dropdown-menu-end">
-          <!-- Endpoint list, narrow screens only: stands in for the hidden
-               <select>, which these entries drive (see endpoint-switcher.js). -->
-          {{ if .SparqlEndpoints }}
-          <div class="d-md-none">
-            <h6 class="dropdown-header">{{ t "topbar.selectEndpoint" "SPARQL endpoint" }}</h6>
-            {{ range .SparqlEndpoints }}
-            <a class="dropdown-item endpoint-menu-item{{ if eq .Slug $.SelectedEndpointSlug }} active{{ end }}" href="#" data-endpoint-slug="{{ .Slug }}">
-              <i data-lucide="{{ if eq .Slug $.SelectedEndpointSlug }}check{{ else }}database{{ end }}" class="icon dropdown-item-icon"></i>{{ .Name }}
-            </a>
-            {{ end }}
-            <div class="dropdown-divider"></div>
-          </div>
-          {{ end }}
-          <!-- Assistant, dark mode and feedback, narrow screens only: their
-               topbar buttons are hidden there so the bar fits a 360px phone. -->
-          <a class="dropdown-item d-sm-none" href="#" id="right-sidebar-toggle-menu">
-            <i data-lucide="bot" class="icon dropdown-item-icon"></i>{{ t "topbar.assistant" "Otto, the assistant" }}
-          </a>
-          <a class="dropdown-item d-sm-none" href="#" data-theme-toggle>
-            <i data-lucide="moon" class="icon dropdown-item-icon" data-theme-toggle-icon></i><span data-theme-toggle-label>{{ t "topbar.enableDarkMode" "Enable dark mode" }}</span>
-          </a>
-          {{ if feedbackURL }}
-          <a class="dropdown-item d-sm-none" href="#" data-bs-toggle="modal" data-bs-target="#feedbackModal">
-            <i data-lucide="message-square-heart" class="icon dropdown-item-icon"></i>{{ t "feedback.button" "Send feedback" }}
-          </a>
-          {{ end }}
-          <div class="dropdown-divider d-sm-none"></div>
-          <h6 class="dropdown-header">{{ t "topbar.settings" "Settings" }}</h6>
-          <a class="dropdown-item" href="#" data-bs-toggle="modal" data-bs-target="#uploadDataModal">
-            <i data-lucide="upload" class="icon dropdown-item-icon"></i>{{ t "topbar.uploadData" "Upload data" }}
-          </a>
-          <a class="dropdown-item" href="#" data-bs-toggle="modal" data-bs-target="#namedGraphsModal">
-            <i data-lucide="database" class="icon dropdown-item-icon"></i>{{ t "topbar.namedGraphs" "Named graphs" }}
-          </a>
-          <div class="dropdown-divider"></div>
-          <a class="dropdown-item" href="/monitoring">
-            <i data-lucide="chart-line" class="icon dropdown-item-icon"></i>{{ t "topbar.monitoring" "Endpoint Monitoring" }}
-          </a>
-          <a class="dropdown-item" href="#" id="clear-cache-btn">
-            <i data-lucide="refresh-cw" class="icon dropdown-item-icon"></i>{{ t "topbar.clearCache" "Clear cache" }}
-          </a>
+          <h6 class="dropdown-header">{{ t "header.viewMode" "View mode" }}</h6>
+          <a class="dropdown-item active" href="#" data-view-menu="table"><i data-lucide="table-2" class="icon dropdown-item-icon"></i>{{ t "view.page" "Page" }}</a>
+          <a class="dropdown-item" href="#" data-view-menu="graph"><i data-lucide="share-2" class="icon dropdown-item-icon"></i>{{ t "view.graph" "Graph" }}</a>
+          <!-- Hidden until static/js/sparql-map.js finds geometry, like its button. -->
+          <a class="dropdown-item d-none" href="#" data-view-menu="map"><i data-lucide="map" class="icon dropdown-item-icon"></i>{{ t "view.map" "Map" }}</a>
+          <a class="dropdown-item" href="#" data-view-menu="data"><i data-lucide="database" class="icon dropdown-item-icon"></i>{{ t "view.data" "Data" }}</a>
+          <a class="dropdown-item" href="#" data-view-menu="schema"><i data-lucide="shapes" class="icon dropdown-item-icon"></i>{{ t "view.schema" "Schema" }}</a>
         </div>
       </div>
-      <!-- more menu -->
+      {{ end }}
+
+      <!-- Help menu -->
       <div class="nav-item dropdown">
-        <a href="#" class="nav-link" data-bs-toggle="dropdown" data-bs-placement="bottom" aria-label="{{ t "topbar.openMore" "Open more menu" }}" data-bs-original-title="{{ t "topbar.more" "More" }}">
-          <i data-lucide="ellipsis-vertical" class="icon"></i>
+        <a href="#" class="nav-link" data-bs-toggle="dropdown" role="button" aria-expanded="false" aria-label="{{ t "topbar.help" "Help" }}">
+          <i data-lucide="circle-question-mark" class="icon"></i>
         </a>
         <div class="dropdown-menu dropdown-menu-end">
-          {{ if .ResourceIRI }}
-          <!-- Phone-only stand-in for the header's view button group (header.html);
-               static/js/resource-view-toggle.js wires the items to its radios. -->
-          <div class="d-sm-none">
-            <h6 class="dropdown-header">{{ t "header.viewMode" "View mode" }}</h6>
-            <a class="dropdown-item active" href="#" data-view-menu="table"><i data-lucide="table-2" class="icon dropdown-item-icon"></i>{{ t "view.page" "Page" }}</a>
-            <a class="dropdown-item" href="#" data-view-menu="graph"><i data-lucide="share-2" class="icon dropdown-item-icon"></i>{{ t "view.graph" "Graph" }}</a>
-            <!-- Hidden until static/js/sparql-map.js finds geometry, like its button. -->
-            <a class="dropdown-item d-none" href="#" data-view-menu="map"><i data-lucide="map" class="icon dropdown-item-icon"></i>{{ t "view.map" "Map" }}</a>
-            <a class="dropdown-item" href="#" data-view-menu="data"><i data-lucide="database" class="icon dropdown-item-icon"></i>{{ t "view.data" "Data" }}</a>
-            <a class="dropdown-item" href="#" data-view-menu="schema"><i data-lucide="shapes" class="icon dropdown-item-icon"></i>{{ t "view.schema" "Schema" }}</a>
-            <div class="dropdown-divider"></div>
-          </div>
-          {{ end }}
           <a class="dropdown-item" href="/about.html">
             <i data-lucide="info" class="icon dropdown-item-icon"></i>{{ t "footer.about" "About" }}
           </a>
           <a class="dropdown-item" href="/whatsnew.html">
             <i data-lucide="sparkles" class="icon dropdown-item-icon"></i>{{ t "page.whatsnew.title" "What's New" }}
           </a>
-          <a class="dropdown-item" href="/connectmcp.html">
-            <i data-lucide="bot" class="icon dropdown-item-icon"></i>{{ t "nav.connectYourAi" "Connect your AI" }}
-          </a>
           <a class="dropdown-item" href="/apiDocs.html">
             <i data-lucide="braces" class="icon dropdown-item-icon"></i>{{ t "page.apiDocs.title" "API" }}
           </a>
+          <a class="dropdown-item" href="/connectmcp.html">
+            <i data-lucide="plug" class="icon dropdown-item-icon"></i>{{ t "nav.connectYourAi" "Connect your AI" }}
+          </a>
+          {{ template "extensionHelpMenu" . }}
+          <!-- Opens #feedbackModal, which hands off to a prefilled GitHub issue
+               (static/js/feedback.js). Hidden when feedback_url is unset. -->
+          {{ if feedbackURL }}
+          <div class="dropdown-divider"></div>
+          <a class="dropdown-item" href="#" data-bs-toggle="modal" data-bs-target="#feedbackModal">
+            <i data-lucide="message-square-heart" class="icon dropdown-item-icon"></i>{{ t "feedback.button" "Send feedback" }}
+          </a>
+          {{ end }}
+        </div>
+      </div>
+
+      <!-- User menu: preferences (language, dark mode) for everyone. An edition
+           with accounts adds the signed-in user through the extensionUser*
+           slots (templates/layout/extensions.html). auto-close="outside" keeps
+           it open while the language list expands or dark mode flips. -->
+      <div class="nav-item dropdown" id="user-menu">
+        <a href="#" class="nav-link d-flex align-items-center gap-2 px-2" data-bs-toggle="dropdown" data-bs-auto-close="outside" role="button" aria-expanded="false" aria-label="{{ t "topbar.userMenu" "Preferences" }}">
+          <span data-user-menu-icon><i data-lucide="circle-user-round" class="icon"></i></span>
+          {{ template "extensionUserTrigger" . }}
+          <i data-lucide="chevron-down" class="icon icon-sm" aria-hidden="true"></i>
+        </a>
+        <div class="dropdown-menu dropdown-menu-end topbar-user-menu">
+          {{ template "extensionUserMenuTop" . }}
+          <a class="dropdown-item d-sm-none" href="#" id="right-sidebar-toggle-menu">
+            <i data-lucide="bot" class="icon dropdown-item-icon"></i>{{ t "topbar.assistant" "Otto, the assistant" }}
+          </a>
+          <div class="dropdown-divider d-sm-none"></div>
+          {{ with siteLanguages }}
+          <!-- The <select> is the language's hidden state holder: activeSiteLang()
+               reads it to put ?lang= on every /api request (language-switcher.js).
+               The items drive it. -->
+          <a class="dropdown-item" href="#topbar-lang-list" data-bs-toggle="collapse" role="button" aria-expanded="false" aria-controls="topbar-lang-list" id="site-lang-toggle">
+            <i data-lucide="languages" class="icon dropdown-item-icon"></i>
+            <span class="flex-fill">{{ t "topbar.language" "Language" }}</span>
+            <span class="text-secondary ms-3" id="site-lang-current">{{ range . }}{{ if .Selected }}{{ .Name }}{{ end }}{{ end }}</span>
+          </a>
+          <div class="collapse" id="topbar-lang-list">
+            {{ range . }}
+            <a class="dropdown-item site-lang-item ps-5{{ if .Selected }} active{{ end }}" href="#" data-lang-code="{{ .Code }}">
+              <i data-lucide="check" class="icon dropdown-item-icon{{ if not .Selected }} invisible{{ end }}"></i>{{ .Name }}
+            </a>
+            {{ end }}
+          </div>
+          <!-- Option values are the site-lang cookie values; "" is the deliberate
+               "no language" choice, not a missing option. -->
+          <select class="d-none" id="site-lang-selector" name="site-lang" aria-hidden="true" tabindex="-1">
+            {{ range . }}
+              <option value="{{ .Code }}"{{ if .Selected }} selected{{ end }}>{{ .Label }}</option>
+            {{ end }}
+          </select>
+          {{ end }}
+          <a class="dropdown-item" href="#" data-theme-toggle>
+            <i data-lucide="moon" class="icon dropdown-item-icon" data-theme-toggle-icon></i><span data-theme-toggle-label>{{ t "topbar.enableDarkMode" "Enable dark mode" }}</span>
+          </a>
+          {{ template "extensionUserMenuBottom" . }}
         </div>
       </div>
     </div>

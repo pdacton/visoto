@@ -131,18 +131,20 @@ document.addEventListener('DOMContentLoaded', function () {
         setEndpointCookie('');
     }
 
-    // Narrow screens hide the <select> and show the same endpoints as entries in
-    // the settings menu. Those entries are triggers only — they drive the select
-    // and let its change handler below do the actual switching, so the select
-    // stays the single source of truth for the active slug.
-    document.querySelectorAll('.endpoint-menu-item').forEach(function (item) {
-        item.addEventListener('click', function (e) {
-            e.preventDefault();
-            const slug = knownEndpointSlug(item.dataset.endpointSlug);
-            if (!slug || slug === endpointSelect.value) return;
-            endpointSelect.value = slug;
-            endpointSelect.dispatchEvent(new Event('change'));
-        });
+    // The <select> is hidden; the topbar's data source menu lists the same
+    // endpoints as entries. Those entries are triggers only — they drive the
+    // select and let its change handler below do the actual switching, so the
+    // select stays the single source of truth for the active slug. Delegated,
+    // because an edition may add entries after load (stores only a signed-in
+    // user may browse).
+    document.addEventListener('click', function (e) {
+        const item = e.target.closest && e.target.closest('.endpoint-menu-item');
+        if (!item) return;
+        e.preventDefault();
+        const slug = knownEndpointSlug(item.dataset.endpointSlug);
+        if (!slug || slug === endpointSelect.value) return;
+        endpointSelect.value = slug;
+        endpointSelect.dispatchEvent(new Event('change'));
     });
 
     endpointSelect.addEventListener('change', function (e) {
