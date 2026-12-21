@@ -1245,7 +1245,7 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/ChatResponse" }
         "401":
-          description: The chat needs an account (`code: sign_in`, commercial edition).
+          description: "The chat needs an account (`code: sign_in`, commercial edition)."
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ChatResponse" }
