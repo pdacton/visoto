@@ -8,13 +8,14 @@ package templates
 // Like the page sets in Load, each partial is parsed once and then cloned per
 // UI language with its i18n functions overridden, so a fragment swapped into a
 // French page comes back in French. InitPartials must run at startup, before the
-// first request; the sets are read-only afterwards, which is what replaced the
-// sync.Once-per-partial lazy parse this file used to do.
+// first request. A partialSets is read-only once stored; debug mode calls
+// InitPartials again when a template file changes, which swaps in a whole new one.
 
 import (
 	"bytes"
 	"fmt"
 	"html/template"
+	"sync/atomic"
 
 	"github.com/pdacton/visoto/internal/i18n"
 	"github.com/pdacton/visoto/internal/lang"
@@ -42,13 +43,18 @@ const bnodeTreePartial = "templates/partials/bnode-tree.html"
 const shapeSummaryPartial = "templates/partials/shape-summary.html"
 
 // Per-language clones of each standalone partial, keyed by lang.Key(code).
-// Populated once by InitPartials.
-var (
-	sparqlTableSets  map[string]*template.Template
-	sparqlMetricSets map[string]*template.Template
-	bnodeTreeSets    map[string]*template.Template
-	shapeSummarySets map[string]*template.Template
-)
+type partialSets struct {
+	sparqlTable  map[string]*template.Template
+	sparqlMetric map[string]*template.Template
+	bnodeTree    map[string]*template.Template
+	shapeSummary map[string]*template.Template
+}
+
+// partials holds the current sets, stored by InitPartials. Empty from the start,
+// so rendering before InitPartials reports an error instead of panicking.
+var partials atomic.Pointer[partialSets]
+
+func init() { partials.Store(&partialSets{}) }
 
 // InitPartials parses the standalone partials and clones them per language.
 // Returns an error rather than panicking so main can report a broken partial the
@@ -58,19 +64,23 @@ func InitPartials(cats *i18n.Catalogs, langs *lang.Set) error {
 	if len(codes) == 0 {
 		codes = []string{i18n.BaseCode}
 	}
-	var err error
-	if sparqlTableSets, err = parsePartialPerLang(sparqlTablePartial, cats, langs, codes); err != nil {
+	var (
+		sets partialSets
+		err  error
+	)
+	if sets.sparqlTable, err = parsePartialPerLang(sparqlTablePartial, cats, langs, codes); err != nil {
 		return err
 	}
-	if sparqlMetricSets, err = parsePartialPerLang(sparqlMetricPartial, cats, langs, codes); err != nil {
+	if sets.sparqlMetric, err = parsePartialPerLang(sparqlMetricPartial, cats, langs, codes); err != nil {
 		return err
 	}
-	if bnodeTreeSets, err = parsePartialPerLang(bnodeTreePartial, cats, langs, codes); err != nil {
+	if sets.bnodeTree, err = parsePartialPerLang(bnodeTreePartial, cats, langs, codes); err != nil {
 		return err
 	}
-	if shapeSummarySets, err = parsePartialPerLang(shapeSummaryPartial, cats, langs, codes); err != nil {
+	if sets.shapeSummary, err = parsePartialPerLang(shapeSummaryPartial, cats, langs, codes); err != nil {
 		return err
 	}
+	partials.Store(&sets)
 	return nil
 }
 
@@ -115,7 +125,7 @@ func pick(sets map[string]*template.Template, code string) (*template.Template, 
 // async-table handler adds the working-set params "workingSet", "iri", "total",
 // "complete", "searchProp", "max" (see the partial's header comment).
 func RenderSparqlTable(code string, params map[string]any) (template.HTML, error) {
-	tmpl, err := pick(sparqlTableSets, code)
+	tmpl, err := pick(partials.Load().sparqlTable, code)
 	if err != nil {
 		return "", err
 	}
@@ -132,7 +142,7 @@ func RenderSparqlTable(code string, params map[string]any) (template.HTML, error
 // card's value slot, while the query and endpoint become the config island
 // backing its "Execute on endpoint" action.
 func RenderSparqlMetricValue(code string, params map[string]any) (template.HTML, error) {
-	tmpl, err := pick(sparqlMetricSets, code)
+	tmpl, err := pick(partials.Load().sparqlMetric, code)
 	if err != nil {
 		return "", err
 	}
@@ -148,7 +158,7 @@ func RenderSparqlMetricValue(code string, params map[string]any) (template.HTML,
 // "icon", "anchor", "tree" (*bnodetree.Tree, nil on error), "error", "rowCap",
 // "downloads" (format → URL), and "query"/"endpoint" for "Execute on endpoint".
 func RenderBnodeTree(code string, params map[string]any) (template.HTML, error) {
-	tmpl, err := pick(bnodeTreeSets, code)
+	tmpl, err := pick(partials.Load().bnodeTree, code)
 	if err != nil {
 		return "", err
 	}
@@ -161,7 +171,7 @@ func RenderBnodeTree(code string, params map[string]any) (template.HTML, error) 
 
 // RenderShapeSummary renders the shapeSummaryCard fragment in language code.
 func RenderShapeSummary(code string, params map[string]any) (template.HTML, error) {
-	tmpl, err := pick(shapeSummarySets, code)
+	tmpl, err := pick(partials.Load().shapeSummary, code)
 	if err != nil {
 		return "", err
 	}

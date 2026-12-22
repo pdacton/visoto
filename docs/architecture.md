@@ -82,7 +82,7 @@ For non-resource pages (search, monitoring, home), the lifecycle is simpler: the
 
 Templates live in the `templates/` directory. Each template is a Go HTML template file that may embed SPARQL queries using `<sparql-query id="...">` custom elements. The `??` token inside a query is substituted with the current resource IRI before execution. Query results are available in the template as `.QueryResults.<id>`.
 
-The template loader (`internal/templates`) composes each page template with the shared layout files at startup. Templates are loaded once and cached in memory; a server restart is required to pick up changes.
+The template loader (`internal/templates`) composes each page template with the shared layout files at startup. Templates are cached in memory. In Gin's debug mode (the default) the server checks the template files on each request and reloads them all when one was added, changed or removed (`app/template_reload.go`); with `GIN_MODE=release` a restart is required.
 
 See [docs/templating.md](templating.md) for the full authoring guide.
 

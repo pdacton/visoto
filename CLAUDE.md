@@ -12,7 +12,9 @@ is no database for RDF data. (The only local store is a SQLite file under
   `PORT=8061 go run ./cmd/visoto/` overrides it — use a different port than the
   one the user is already running on.
 - `templates/`, `static/` and `locales/` load from disk at startup, not
-  `go:embed`. **Restart the server after adding or changing a template.**
+  `go:embed`. A debug-mode server (the local default) reloads added or changed
+  templates on the next request; `GIN_MODE=release`, new `locales/` entries and
+  `visoto.config` edits need a restart.
 - A new runtime asset directory must be added to `runtimeAssetDirs`
   (`app/server.go`), `Dockerfile` and `deploy.sh`, or production crash-loops;
   `TestRuntimeDirsAreDeployed` fails on a mismatch.
