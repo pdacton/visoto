@@ -131,3 +131,26 @@ func TestTermShowsDatatypes(t *testing.T) {
 		t.Errorf("got %s", got)
 	}
 }
+
+func TestWriteNested(t *testing.T) {
+	tc := &toolContext{cfg: &config.Config{}}
+	bn := sparql.Binding{Type: "bnode", Value: "b0"}
+	var b strings.Builder
+	tc.writeNested(&b, sparql.QueryResult{Bindings: []map[string]sparql.Binding{
+		{"p": uri("http://x/part"), "b": bn, "q": uri("http://x/share"), "o": lit("35.2")},
+		{"p": uri("http://x/part"), "b": bn, "q": uri("http://x/of"), "o": uri("http://x/s"), "type": uri("http://x/ActiveSubstance")},
+	}}, "")
+	want := "Inside the blank nodes:\n<http://x/part> [ <http://x/share> \"35.2\" ; <http://x/of> <http://x/s> (a <http://x/ActiveSubstance>) ]\n"
+	if b.String() != want {
+		t.Errorf("\n got %q\nwant %q", b.String(), want)
+	}
+}
+
+func TestFinalLimit(t *testing.T) {
+	if m := finalLimit.FindStringSubmatch("SELECT * { ?s ?p ?o } limit 15\n"); m == nil || m[1] != "15" {
+		t.Errorf("got %v", m)
+	}
+	if finalLimit.MatchString("SELECT * { { SELECT ?s { ?s ?p ?o } LIMIT 5 } }") {
+		t.Error("a subselect's LIMIT is not the query's")
+	}
+}

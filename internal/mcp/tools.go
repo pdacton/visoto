@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/url"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -263,6 +264,9 @@ func (tc *toolContext) handleCheckEndpoint(_ context.Context, request goMcp.Call
 	return goMcp.NewToolResultText(string(data)), nil
 }
 
+// finalLimit is the LIMIT of a whole query, not of a subselect.
+var finalLimit = regexp.MustCompile(`(?i)\bLIMIT\s+(\d+)\s*$`)
+
 // handleRunSPARQLQuery executes a raw SPARQL SELECT query.
 func (tc *toolContext) handleRunSPARQLQuery(ctx context.Context, request goMcp.CallToolRequest) (*goMcp.CallToolResult, error) {
 	query := getStringParam(request, "query")
@@ -278,6 +282,9 @@ func (tc *toolContext) handleRunSPARQLQuery(ctx context.Context, request goMcp.C
 			return tc.failed(res), nil
 		}
 		out := tc.compactTable(res)
+		if m := finalLimit.FindStringSubmatch(query); m != nil && m[1] == strconv.Itoa(len(res.Bindings)) {
+			out += "The LIMIT was reached: more rows may exist, also ones tied with the last."
+		}
 		if len(res.Bindings) == 0 {
 			out += "No rows: check IRIs, literal types and languages against describe, or drop a FILTER."
 		}

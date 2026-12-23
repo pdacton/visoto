@@ -3,6 +3,7 @@ package mcp
 import (
 	"context"
 	"fmt"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -424,6 +425,10 @@ func rankDatasets(res sparql.QueryResult, words []string) []dataset {
 const (
 	queryDescribeOut = `SELECT ?p ?o WHERE { %s ?p ?o } LIMIT 400`
 
+	// The inside of a resource's blank nodes, and what kind of thing they
+	// point at: a product's ingredients carry their amount and role there.
+	queryDescribeNested = `SELECT ?p ?b ?q ?o ?type WHERE { %s ?p ?b . FILTER(isBlank(?b)) ?b ?q ?o . FILTER(?q != <http://www.w3.org/1999/02/22-rdf-syntax-ns#type>) OPTIONAL { ?o a ?type } } LIMIT 200`
+
 	queryDescribeIn = `SELECT ?p (COUNT(?s) AS ?n) (SAMPLE(?s) AS ?example) WHERE { { SELECT ?s ?p WHERE { ?s ?p %s } LIMIT %d } } GROUP BY ?p ORDER BY DESC(?n)`
 
 	// How a class is used, from a sample of its instances.
@@ -465,19 +470,20 @@ func (tc *toolContext) handleDescribe(ctx context.Context, request goMcp.CallToo
 	defer cancel()
 
 	// What the IRI is decides what is worth saying; ask everything at once.
-	var out, in, class, types, dims sparql.QueryResult
+	var out, in, class, types, dims, nested sparql.QueryResult
 	var wg sync.WaitGroup
 	for dst, q := range map[*sparql.QueryResult]string{
-		&out:   fmt.Sprintf(queryDescribeOut, term),
-		&in:    fmt.Sprintf(queryDescribeIn, term, describeIncoming),
-		&class: fmt.Sprintf(queryClassProfile, term, describeSample),
-		&types: fmt.Sprintf(queryClassTypes, term),
-		&dims:  fmt.Sprintf(queryCubeDimensions, term),
+		&out:    fmt.Sprintf(queryDescribeOut, term),
+		&in:     fmt.Sprintf(queryDescribeIn, term, describeIncoming),
+		&class:  fmt.Sprintf(queryClassProfile, term, describeSample),
+		&types:  fmt.Sprintf(queryClassTypes, term),
+		&dims:   fmt.Sprintf(queryCubeDimensions, term),
+		&nested: fmt.Sprintf(queryDescribeNested, term),
 	} {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			*dst = tc.query(ctx, q, endpoint, dst == &out || dst == &in || dst == &class)
+			*dst = tc.query(ctx, q, endpoint, dst == &out || dst == &in || dst == &class || dst == &nested)
 		}()
 	}
 	wg.Wait()
@@ -498,6 +504,7 @@ func (tc *toolContext) handleDescribe(ctx context.Context, request goMcp.CallToo
 			return goMcp.NewToolResultText("Nothing is known about <" + iri + "> on this endpoint. Check the IRI, or search_by_label."), nil
 		}
 		tc.writeProperties(&b, out, url, describeValues)
+		tc.writeNested(&b, nested, url)
 		tc.writeIncoming(&b, in, url)
 	}
 	return goMcp.NewToolResultText(b.String()), nil
@@ -522,6 +529,60 @@ func (tc *toolContext) writeProperties(b *strings.Builder, res sparql.QueryResul
 			v = v[:max]
 		}
 		fmt.Fprintf(b, "%s: %s%s\n", tc.short(p, url), strings.Join(v, " | "), more)
+	}
+}
+
+// writeNested prints one line per blank node: its values, and the types of the
+// resources it links to.
+func (tc *toolContext) writeNested(b *strings.Builder, res sparql.QueryResult, url string) {
+	const maxNodes, maxParts = 8, 8
+	type part struct {
+		text  string
+		types []string
+	}
+	type node struct {
+		prop  string
+		parts []*part
+		index map[string]*part
+	}
+	var order []*node
+	nodes := map[string]*node{}
+	for _, row := range res.Bindings {
+		id := row["p"].Value + " " + row["b"].Value
+		n := nodes[id]
+		if n == nil {
+			n = &node{prop: tc.short(row["p"].Value, url), index: map[string]*part{}}
+			nodes[id] = n
+			order = append(order, n)
+		}
+		text := tc.short(row["q"].Value, url) + " " + tc.term(row["o"], url)
+		p := n.index[text]
+		if p == nil {
+			p = &part{text: text}
+			n.index[text] = p
+			n.parts = append(n.parts, p)
+		}
+		if t := row["type"].Value; t != "" && len(p.types) < 3 && !slices.Contains(p.types, tc.short(t, url)) {
+			p.types = append(p.types, tc.short(t, url))
+		}
+	}
+	if len(order) == 0 {
+		return
+	}
+	b.WriteString("Inside the blank nodes:\n")
+	for i, n := range order {
+		if i == maxNodes {
+			b.WriteString("…\n")
+			break
+		}
+		var parts []string
+		for _, p := range n.parts[:min(maxParts, len(n.parts))] {
+			if len(p.types) > 0 {
+				p.text += " (a " + strings.Join(p.types, ", ") + ")"
+			}
+			parts = append(parts, p.text)
+		}
+		fmt.Fprintf(b, "%s [ %s ]\n", n.prop, strings.Join(parts, " ; "))
 	}
 }
 

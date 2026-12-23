@@ -29,7 +29,7 @@ A class page (e.g. /resource?iri=schema:Person) lists the instances of that clas
 
 ## [tables] Tables, filters and exports
 - Every column can be sorted and filtered (search a value, Select all); instance tables on class pages have faceted search: add any property as a filter.
-- The table menu downloads CSV, JSON or Excel, and shows the SPARQL query behind the table.
+- The table menu downloads CSV, JSON or Excel: the rows loaded into the table, at most 20,000. Very large classes have more, so filter first or use a SPARQL query for the rest. It also shows the SPARQL query behind the table.
 - Very large classes load a working set of at most 20,000 rows; filter to reach the rest.
 
 ## [graph] Graph view: arrange, save, share, export
