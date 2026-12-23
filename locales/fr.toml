@@ -1127,6 +1127,13 @@
 "js.chat.error.noModelAccess" = "Votre clé API ne peut pas utiliser {model}. Vérifiez ses autorisations auprès du fournisseur."
 "js.chat.error.spendingLimit" = "Votre compte auprès du fournisseur de {model} n'a plus de crédit."
 "js.chat.error.unavailable" = "Le chat n'est pas disponible pour le moment. Veuillez réessayer plus tard."
+"js.chat.error.overloaded" = "{model} est surchargé en ce moment. Veuillez réessayer dans quelques minutes."
+"js.chat.error.timeout" = "{model} a mis trop de temps à répondre. Veuillez réessayer ou poser une question plus simple."
+"js.chat.error.unreachable" = "Visoto ne parvient pas à joindre {model} pour le moment. Veuillez réessayer plus tard."
+"js.chat.error.noAnswer" = "{model} n'a pas trouvé de réponse. Essayez une question plus précise."
+"js.chat.error.provider" = "{model} a signalé une erreur inattendue. Veuillez réessayer ; si elle persiste, reformulez la question ou commencez une nouvelle conversation."
+"js.chat.error.internal" = "Visoto n'a pas pu poursuivre cette réponse en raison d'une erreur interne. Veuillez reposer la question."
+"js.chat.error.offline" = "Pas de connexion à Visoto. Vérifiez votre connexion internet et réessayez."
 "page.health.companiesThatMarketVitalMedicines" = "Les entreprises qui commercialisent en Suisse des médicaments vitaux à usage humain sont légalement tenues de signaler les ruptures d'approvisionnement à l'Office fédéral pour l'approvisionnement économique du pays. Le graphe transforme ces signalements en une série continue d'instantanés quotidiens : une observation, c'est <em>un médicament un jour donné</em>, avec son <abbr title=\"{{.atcTitle}}\">code ATC</abbr>, l'identifiant d'emballage (GTIN), la date de début de la rupture, la fin attendue et une recommandation aux prescripteurs. Pour voir la situation <em>aujourd'hui</em>, on lit le dernier instantané — c'est exactement ce que font les tableaux ci-dessous. Un cube complémentaire suit uniquement les totaux quotidiens des ruptures ouvertes et closes au fil du temps."
 "page.home.subtitle" = "Bienvenue sur visoto, l'explorateur adaptatif de graphes de connaissances."
 

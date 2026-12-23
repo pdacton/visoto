@@ -1276,12 +1276,22 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/ChatResponse" }
         "500":
-          description: Model call failed, or no answer within the step limit.
+          description: The model gave no answer (`code` no_answer), or an internal error.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ChatResponse" }
+        "502":
+          description: The model's provider cannot be reached or reported an error (`code` unreachable or provider_error).
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ChatResponse" }
         "503":
-          description: No model configured, or the instance's provider key does not work.
+          description: No model configured, the instance's provider key does not work, or the provider is overloaded (`code` not_configured, unavailable or overloaded).
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ChatResponse" }
+        "504":
+          description: The model did not answer in time (`code` timeout).
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ChatResponse" }
@@ -1832,4 +1842,4 @@ components:
         error: { type: string, description: English message }
         code:
           type: string
-          description: Machine code for error (sign_in, quota, no_key, premium, state, rate_limited, refused, invalid_key, no_model_access, spending_limit, unavailable, not_configured, provider_error).
+          description: Machine code for error (sign_in, quota, no_key, premium, state, rate_limited, refused, invalid_key, no_model_access, spending_limit, unavailable, not_configured, overloaded, timeout, unreachable, no_answer, internal, provider_error).

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"time"
 	"unicode/utf8"
@@ -118,7 +119,6 @@ type Error struct {
 	Code       string
 	Detail     string // for the log; never shown to the user
 	RetryAfter string // CodeRateLimited: the provider's hint, e.g. "2s"; may be ""
-	Overloaded bool   // the provider is briefly overloaded (503/529): worth one retry
 }
 
 const (
@@ -127,6 +127,10 @@ const (
 	CodeSpendingLimit = "spending_limit"  // the account's credit or spending limit is used up
 	CodeRateLimited   = "rate_limited"    // too many requests; RetryAfter may say when
 	CodeRefused       = "refused"         // the model declined to answer
+	CodeOverloaded    = "overloaded"      // the provider is too busy right now, also after a retry
+	CodeTimeout       = "timeout"         // the provider did not answer in time
+	CodeUnreachable   = "unreachable"     // no connection to the provider
+	CodeNoAnswer      = "no_answer"       // the model ended without an answer
 	CodeProvider      = "provider_error"  // anything else
 )
 
@@ -139,14 +143,31 @@ func providerError(code, format string, a ...any) error {
 // overloadedError marks a provider's "too busy right now" answer (HTTP 503,
 // Anthropic's 529), which step retries once.
 func overloadedError(status int, format string, a ...any) error {
-	e := &Error{Code: CodeProvider, Detail: fmt.Sprintf(format, a...)}
-	e.Overloaded = status == http.StatusServiceUnavailable || status == 529
-	return e
+	code := CodeProvider
+	if status == http.StatusServiceUnavailable || status == 529 {
+		code = CodeOverloaded
+	}
+	return providerError(code, format, a...)
 }
 
 func isOverloaded(err error) bool {
 	var e *Error
-	return errors.As(err, &e) && e.Overloaded
+	return errors.As(err, &e) && e.Code == CodeOverloaded
+}
+
+// transportError is a call that got no complete answer: too slow, or no
+// connection. A visitor who left (context.Canceled) is no provider failure and
+// stays recognizable as such.
+func transportError(provider string, err error) error {
+	if errors.Is(err, context.Canceled) {
+		return err
+	}
+	code := CodeUnreachable
+	var ne net.Error
+	if errors.Is(err, context.DeadlineExceeded) || (errors.As(err, &ne) && ne.Timeout()) {
+		code = CodeTimeout
+	}
+	return providerError(code, "%s: %v", provider, err)
 }
 
 // overloadRetryDelay is the pause before step retries an overloaded turn.
@@ -205,7 +226,7 @@ func step(ctx context.Context, conv conversation, run toolRunner, limit int) (st
 	r := stepResult{usage: t.usage}
 	if len(t.toolCalls) == 0 {
 		if t.text == "" {
-			return r, providerError(CodeProvider, "empty response")
+			return r, providerError(CodeNoAnswer, "empty response")
 		}
 		r.done, r.answer = true, transformIRIsToLinks(convertHTMLLinksToMarkdown(t.text))
 		return r, nil

@@ -169,7 +169,7 @@ func (h *handler) serve(c *gin.Context) {
 	st.Out += r.usage.output
 	st.Cached += r.usage.cached
 	if err == nil && !r.done && last {
-		err = providerError(CodeProvider, "no final response after %d model turns", st.Step)
+		err = providerError(CodeNoAnswer, "no final response after %d model turns", st.Step)
 	}
 	if err != nil || r.done {
 		log.Info("chat request",
@@ -195,7 +195,7 @@ func (h *handler) serve(c *gin.Context) {
 		}
 	}
 	log.Error("chat: cannot seal state", slog.String("error", err.Error()))
-	c.JSON(http.StatusInternalServerError, ChatResponse{Error: "Failed to generate response. Please try again."})
+	c.JSON(http.StatusInternalServerError, ChatResponse{Error: "Visoto could not continue this answer because of an internal error. Please ask again.", Code: "internal"})
 }
 
 func (h *handler) params(ch choice) startParams {
@@ -290,12 +290,12 @@ func (h *handler) fail(c *gin.Context, ch choice, err error) {
 		if errors.As(err, &e) && e.RetryAfter != "" {
 			wait = e.RetryAfter
 		}
-		c.JSON(http.StatusTooManyRequests, ChatResponse{Error: "Rate limit reached. Please wait " + wait + " and try again.", Code: code})
+		c.JSON(http.StatusTooManyRequests, ChatResponse{Model: ch.model.ID, Error: "Rate limit reached. Please wait " + wait + " and try again.", Code: code})
 	case CodeRefused:
-		c.JSON(http.StatusUnprocessableEntity, ChatResponse{Error: "The model declined to answer this request.", Code: code})
+		c.JSON(http.StatusUnprocessableEntity, ChatResponse{Model: ch.model.ID, Error: "The model declined to answer this request.", Code: code})
 	case CodeInvalidKey, CodeNoModelAccess, CodeSpendingLimit:
 		if !ch.own {
-			c.JSON(http.StatusServiceUnavailable, ChatResponse{Error: "The chat is not available right now. Please try again later.", Code: "unavailable"})
+			c.JSON(http.StatusServiceUnavailable, ChatResponse{Model: ch.model.ID, Error: "The chat is not available right now. Please try again later.", Code: "unavailable"})
 			return
 		}
 		msg := map[string]string{
@@ -303,8 +303,16 @@ func (h *handler) fail(c *gin.Context, ch choice, err error) {
 			CodeNoModelAccess: "Your API key cannot use " + label + ". Check its permissions with the provider.",
 			CodeSpendingLimit: "Your account with the provider of " + label + " has no credit left.",
 		}[code]
-		c.JSON(http.StatusBadRequest, ChatResponse{Error: msg, Code: code})
+		c.JSON(http.StatusBadRequest, ChatResponse{Model: ch.model.ID, Error: msg, Code: code})
+	case CodeOverloaded:
+		c.JSON(http.StatusServiceUnavailable, ChatResponse{Model: ch.model.ID, Error: label + " is overloaded right now. Please try again in a few minutes.", Code: code})
+	case CodeTimeout:
+		c.JSON(http.StatusGatewayTimeout, ChatResponse{Model: ch.model.ID, Error: label + " took too long to answer. Please try again, or ask a simpler question.", Code: code})
+	case CodeUnreachable:
+		c.JSON(http.StatusBadGateway, ChatResponse{Model: ch.model.ID, Error: "Visoto cannot reach " + label + " right now. Please try again later.", Code: code})
+	case CodeNoAnswer:
+		c.JSON(http.StatusInternalServerError, ChatResponse{Model: ch.model.ID, Error: label + " did not come up with an answer. Try a more specific question.", Code: code})
 	default:
-		c.JSON(http.StatusInternalServerError, ChatResponse{Error: "Failed to generate response. Please try again.", Code: CodeProvider})
+		c.JSON(http.StatusBadGateway, ChatResponse{Model: ch.model.ID, Error: label + " reported an unexpected error. Please try again; if it keeps happening, rephrase the question or start a new conversation.", Code: CodeProvider})
 	}
 }

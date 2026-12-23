@@ -232,7 +232,7 @@ func (anthropicAdapter) testKey(ctx context.Context, baseURL, key string) error 
 	req.Header.Set("Anthropic-Version", anthropicVersion)
 	resp, err := anthropicHTTP.Do(req)
 	if err != nil {
-		return providerError(CodeProvider, "anthropic: %v", err)
+		return transportError("anthropic", err)
 	}
 	defer resp.Body.Close()
 	raw, _ := io.ReadAll(io.LimitReader(resp.Body, anthropicMaxBody))
@@ -264,12 +264,12 @@ func (c *anthropicConversation) post(ctx context.Context) (anthropicResponse, er
 		req.Header.Set("Anthropic-Beta", anthropicFallbackBeta)
 		resp, err := anthropicHTTP.Do(req)
 		if err != nil {
-			return anthropicResponse{}, providerError(CodeProvider, "anthropic: %v", err)
+			return anthropicResponse{}, transportError("anthropic", err)
 		}
 		raw, err := io.ReadAll(io.LimitReader(resp.Body, anthropicMaxBody))
 		resp.Body.Close()
 		if err != nil {
-			return anthropicResponse{}, providerError(CodeProvider, "anthropic: %v", err)
+			return anthropicResponse{}, transportError("anthropic", err)
 		}
 		if resp.StatusCode == http.StatusOK {
 			var out anthropicResponse

@@ -246,10 +246,7 @@
     .catch(error => {
       console.error('Chat API error:', error);
       hideLoadingIndicator();
-      // Don't show error if it's the configuration error (already shown)
-      if (error.message !== 'Service not configured') {
-        addErrorMessage(vsT('js.chat.error.unavailable', 'The chat is not available right now. Please try again later.'));
-      }
+      addErrorMessage(vsT('js.chat.error.unavailable', 'The chat is not available right now. Please try again later.'));
     })
     .finally(() => {
       isProcessing = false;
@@ -265,14 +262,10 @@
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body)
     }).then(response => {
-      // Service unavailable: no model configured.
-      if (response.status === 503) {
-        hideLoadingIndicator();
-        showConfigurationMessage();
-        return Promise.reject(new Error('Service not configured'));
-      }
-      return response.json();
-    });
+      // A failure carries a code in its body, which says more than the status.
+      // Without a JSON body the answer came from a proxy, not from Visoto.
+      return response.json().catch(() => ({ error: 'HTTP ' + response.status, code: 'unavailable' }));
+    }, () => ({ error: 'offline', code: 'offline' })); // no answer from Visoto at all
   }
 
   function runPrompt(body) {
@@ -357,9 +350,17 @@
       case 'no_model_access': text = vsT('js.chat.error.noModelAccess', 'Your API key cannot use {model}. Check its permissions with the provider.'); break;
       case 'spending_limit': text = vsT('js.chat.error.spendingLimit', 'Your account with the provider of {model} has no credit left.'); break;
       case 'unavailable': text = vsT('js.chat.error.unavailable', 'The chat is not available right now. Please try again later.'); break;
+      case 'overloaded': text = vsT('js.chat.error.overloaded', '{model} is overloaded right now. Please try again in a few minutes.'); break;
+      case 'timeout': text = vsT('js.chat.error.timeout', '{model} took too long to answer. Please try again, or ask a simpler question.'); break;
+      case 'unreachable': text = vsT('js.chat.error.unreachable', 'Visoto cannot reach {model} right now. Please try again later.'); break;
+      case 'no_answer': text = vsT('js.chat.error.noAnswer', '{model} did not come up with an answer. Try a more specific question.'); break;
+      case 'provider_error': text = vsT('js.chat.error.provider', '{model} reported an unexpected error. Please try again; if it keeps happening, rephrase the question or start a new conversation.'); break;
+      case 'offline': text = vsT('js.chat.error.offline', 'No connection to Visoto. Check your internet connection and try again.'); break;
+      case 'internal': text = vsT('js.chat.error.internal', 'Visoto could not continue this answer because of an internal error. Please ask again.'); break;
+      case 'not_configured': text = vsT('js.chat.notConfigured', 'No AI model is set up on this server. An administrator can add one in visoto.config, section [ai].'); break;
       default: return data.error;
     }
-    return text.replace('{model}', modelLabel(selectedModel));
+    return text.replace('{model}', modelLabel(data.model || selectedModel));
   }
 
   function addUserMessage(content) {
@@ -377,10 +378,6 @@
     errorDiv.textContent = content;
     chatMessages.appendChild(errorDiv);
     scrollToBottom();
-  }
-
-  function showConfigurationMessage() {
-    addErrorMessage(vsT('js.chat.notConfigured', 'No AI model is set up on this server. An administrator can add one in visoto.config, section [ai].'));
   }
 
   function appendMessage(role, content, shouldScroll) {

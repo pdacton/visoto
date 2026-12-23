@@ -1127,6 +1127,13 @@
 "js.chat.error.noModelAccess" = "La tua chiave API non può usare {model}. Controlla i suoi permessi presso il fornitore."
 "js.chat.error.spendingLimit" = "Il tuo account presso il fornitore di {model} non ha più credito."
 "js.chat.error.unavailable" = "La chat non è disponibile al momento. Riprova più tardi."
+"js.chat.error.overloaded" = "{model} è sovraccarico in questo momento. Riprova tra qualche minuto."
+"js.chat.error.timeout" = "{model} ha impiegato troppo tempo a rispondere. Riprova o fai una domanda più semplice."
+"js.chat.error.unreachable" = "Visoto non riesce a raggiungere {model} al momento. Riprova più tardi."
+"js.chat.error.noAnswer" = "{model} non ha trovato una risposta. Prova con una domanda più precisa."
+"js.chat.error.provider" = "{model} ha segnalato un errore imprevisto. Riprova; se si ripete, riformula la domanda o inizia una nuova conversazione."
+"js.chat.error.internal" = "Visoto non ha potuto continuare questa risposta a causa di un errore interno. Chiedi di nuovo."
+"js.chat.error.offline" = "Nessuna connessione a Visoto. Controlla la connessione a Internet e riprova."
 "page.health.companiesThatMarketVitalMedicines" = "Le imprese che commercializzano in Svizzera medicinali vitali per uso umano sono tenute per legge a segnalare le interruzioni di fornitura all'Ufficio federale per l'approvvigionamento economico del Paese. Il grafo trasforma queste segnalazioni in una serie continua di istantanee giornaliere: un'osservazione è <em>un medicinale in un dato giorno</em>, con il suo <abbr title=\"{{.atcTitle}}\">codice ATC</abbr>, l'identificatore di confezione (GTIN), la data d'inizio dell'interruzione, la fine prevista e una raccomandazione per i prescrittori. Per vedere la situazione <em>oggi</em> si legge l'ultima istantanea — che è esattamente ciò che fanno le tabelle qui sotto. Un cubo complementare traccia solo i totali giornalieri delle interruzioni aperte e chiuse nel tempo."
 "page.home.subtitle" = "Benvenuto su visoto, l'esploratore adattivo di grafi della conoscenza."
 
