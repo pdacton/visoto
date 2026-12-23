@@ -6,9 +6,18 @@
     <div class="collapse navbar-collapse" id="right-sidebar-menu">
       <div class="chat-container d-flex flex-column h-100">
         <!-- Chat header with clear button -->
-        <div class="chat-header p-3 border-bottom d-flex justify-content-between align-items-center">
-          <h3 class="mb-0">{{ t "topbar.assistant" "Otto, the assistant" }}</h3>
-          <div class="d-flex">
+        <div class="chat-header p-3 pe-2 border-bottom d-flex justify-content-between align-items-center">
+          <div class="chat-heading d-flex flex-wrap align-items-center">
+            <h3 class="mb-0">{{ t "topbar.assistant" "Otto, the assistant" }}</h3>
+            <!-- Model picker: filled by chat.js from the island below; hidden while
+                 only one model is usable. Which ones are usable is decided in the
+                 browser (accounts.js adds plan and own keys) and re-checked by the
+                 server. In a narrow panel it wraps below the title. -->
+            <div class="chat-model d-none" data-chat-model-picker>
+              <select id="chat-model" class="form-select form-select-sm" aria-label="{{ t "chat.model" "Model" }}" title="{{ t "chat.model" "Model" }}"></select>
+            </div>
+          </div>
+          <div class="d-flex flex-shrink-0">
             <a href="#" id="chat-clear" class="nav-link" data-bs-toggle="tooltip" data-bs-placement="bottom" aria-label="{{ t "chat.clearHistory" "Delete conversation" }}" data-bs-original-title="{{ t "chat.clearHistory" "Delete conversation" }}">
               <i data-lucide="trash" aria-hidden="true"></i>
             </a>
@@ -18,13 +27,6 @@
           </div>
         </div>
 
-        <!-- Model picker: filled by chat.js from the island below; hidden while
-             only one model is usable. Which ones are usable is decided in the
-             browser (accounts.js adds plan and own keys) and re-checked by the server. -->
-        <div class="chat-model px-3 pt-2 d-none" data-chat-model-picker>
-          <label class="form-label small text-muted mb-1" for="chat-model">{{ t "chat.model" "Model" }}</label>
-          <select id="chat-model" class="form-select form-select-sm"></select>
-        </div>
         <template id="chat-models-config">{{ toJSON chatModels }}</template>
 
         <!-- Messages, filled by chat.js; the resource shown goes along with a question -->
