@@ -32,15 +32,15 @@ func TestStepRetriesAnOverloadedProviderOnce(t *testing.T) {
 	busy := func() error { return geminiError(503, []byte(`{"error":{"code":503,"status":"UNAVAILABLE"}}`)) }
 
 	c := &scriptedConv{errs: []error{busy()}}
-	if r, err := step(context.Background(), c, nil); err != nil || !r.done || c.calls != 2 {
+	if r, err := step(context.Background(), c, nil, 1<<10); err != nil || !r.done || c.calls != 2 {
 		t.Fatalf("one 503: done=%v err=%v calls=%d", r.done, err, c.calls)
 	}
 	c = &scriptedConv{errs: []error{busy(), busy()}}
-	if _, err := step(context.Background(), c, nil); err == nil || c.calls != 2 {
+	if _, err := step(context.Background(), c, nil, 1<<10); err == nil || c.calls != 2 {
 		t.Fatalf("two 503s: err=%v calls=%d, want an error after 2 calls", err, c.calls)
 	}
 	c = &scriptedConv{errs: []error{geminiError(500, []byte("boom"))}}
-	if _, err := step(context.Background(), c, nil); err == nil || c.calls != 1 {
+	if _, err := step(context.Background(), c, nil, 1<<10); err == nil || c.calls != 1 {
 		t.Fatalf("500: err=%v calls=%d, want no retry", err, c.calls)
 	}
 	if !isOverloaded(anthropicError(529, []byte(`{"error":{"type":"overloaded_error","message":"Overloaded"}}`))) {

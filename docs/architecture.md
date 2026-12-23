@@ -68,7 +68,8 @@ For non-resource pages (search, monitoring, home), the lifecycle is simpler: the
 | `internal/export` | Named-graph export, with per-store strategies (GraphDB, Graph Store Protocol, `CONSTRUCT`) |
 | `internal/monitor` | SPARQL endpoint health polling, response-time history in a SQLite DB under `./data/` |
 | `internal/classstats` | Daily class-instance counts per endpoint (`class_stats`), history in `./data/classstats.db`; serves the GE class tree, `/monitoring`, MCP and `/metrics` |
-| `internal/chat` | Google Gemini AI chat handler |
+| `internal/chat` | Otto, the assistant (`/api/chat`): prompt, tiers, model adapters. Each question is a loop of model turns over the tools of `internal/mcp`, pinned to the page's endpoint |
+| `internal/knowledge` | What Otto and MCP clients know beforehand: the Visoto handbook (`help.md`) and a data guide per endpoint (`guides/<slug or tag>.md`) |
 | `internal/mcp` | Model Context Protocol server (embedded at `/mcp` on the main port) |
 | `internal/logger` | Structured `slog` logger wrapper |
 | `internal/cache` | In-process caching of query results and labels |
@@ -120,7 +121,7 @@ Both behaviours come from the same `resolveEndpoint(useCookie bool)` middleware 
 | `visoto-sidebar-tab` | Last active sidebar tab. |
 | `rightSidebarOpen` | Whether the right sidebar panel is open. |
 | `rightSidebarWidth` | Saved pixel width of the right sidebar after resizing. |
-| `visoto-chat-<IRI>` | Chat history for a specific resource, keyed by IRI. |
+| `visoto-otto-<slug>` | The conversation with Otto, one per endpoint. |
 | `tabulator-groupby-<id>` | Last selected group-by column for each `sparqlTable` instance. |
 | `flow-height-<id>` | Saved height for each `sparqlFlow` diagram card. |
 | `flow-direction-<id>` | Saved flow direction (`"LR"`/`"TD"`/`"RL"`/`"BT"`) for each `sparqlFlow` diagram. |

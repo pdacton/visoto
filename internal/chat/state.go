@@ -22,16 +22,19 @@ const stateTTL = 10 * time.Minute
 
 // stepState is the token's payload.
 type stepState struct {
-	V       int             `json:"v"`
-	Model   string          `json:"m"`           // model id
-	Own     bool            `json:"o"`           // the caller's key pays
-	Subject string          `json:"s,omitempty"` // the caller, when known
-	Step    int             `json:"n"`           // model turns so far
-	Expires int64           `json:"e"`           // unix seconds
-	In      int             `json:"i"`           // input tokens so far
-	Out     int             `json:"u"`           // output tokens so far
-	Notice  string          `json:"x,omitempty"` // fallback notice, shown with the answer
-	Conv    json.RawMessage `json:"c"`           // the adapter's state()
+	V       int    `json:"v"`
+	Model   string `json:"m"`           // model id
+	Own     bool   `json:"o"`           // the caller's key pays
+	Subject string `json:"s,omitempty"` // the caller, when known
+	Step    int    `json:"n"`           // model turns so far
+	Expires int64  `json:"e"`           // unix seconds
+	In      int    `json:"i"`           // input tokens so far
+	Out     int    `json:"u"`           // output tokens so far
+	Cached  int    `json:"r,omitempty"` // the part of In read from the prompt cache
+	Notice  string `json:"x,omitempty"` // fallback notice, shown with the answer
+	// Endpoint is the slug the tools run on, fixed when the prompt began.
+	Endpoint string          `json:"p,omitempty"`
+	Conv     json.RawMessage `json:"c"` // the adapter's state()
 }
 
 var (

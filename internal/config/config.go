@@ -170,8 +170,7 @@ type SparqlEndpoint struct {
 	Slug    string `toml:"slug"`         // Unique URL-safe identifier for the ?endpoint= query param (shareable links)
 	// Write credentials. json:"-" is load-bearing, not cosmetic: this struct
 	// reaches templates as TemplateData.SparqlEndpoints, which is serialised
-	// wholesale by the footer's raw-data dump and by the chat resource-data
-	// embed. Without these tags encoding/json exports the field names and
+	// wholesale by the footer's raw-data dump. Without these tags encoding/json exports the field names and
 	// these secrets end up in the HTML of every page. They are only ever read
 	// server-side (internal/upload, internal/export, internal/sparqlproxy) via
 	// ApplyAuth below to set an Authorization header, so nothing needs them on

@@ -180,6 +180,17 @@ func (p *Preprocessor) FinalizeQuery(query string, acceptLanguage string, endpoi
 	return p.finalizeQuery(query, acceptLanguage, endpointURL)
 }
 
+// ForEndpoint returns the same preprocessor with another default endpoint, for
+// code that runs its queries on "the" endpoint (internal/search).
+func (p *Preprocessor) ForEndpoint(url string) *Preprocessor {
+	if url == "" {
+		return p
+	}
+	q := *p
+	q.config.EndpointURL = url
+	return &q
+}
+
 // --- Endpoint resolution ---
 
 // resolveEndpoint determines which endpoint URL to use

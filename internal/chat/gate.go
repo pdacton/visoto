@@ -46,7 +46,8 @@ type Usage struct {
 	Own       bool // the caller's key paid
 	Premium   bool // a premium instance model (counted apart for quotas)
 	FirstStep bool // the step that began a prompt (rate limits count prompts)
-	Input     int
+	Input     int  // cached tokens included
+	Cached    int  // the part of Input read from the provider's prompt cache, at about a tenth of the price
 	Output    int
 }
 

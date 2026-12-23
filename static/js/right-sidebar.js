@@ -48,7 +48,6 @@ document.addEventListener('DOMContentLoaded', function () {
     toggles: [rightSidebarToggle, document.getElementById('right-sidebar-toggle-menu')],
     width: function () { return sidebarWidth; },
     sizeEl: true,
-    // chat.js reads the same key to decide whether to summarise on load.
     readOpen: function () { return getLocalStorage('rightSidebarOpen') === 'true'; },
     writeOpen: function (open) { setLocalStorage('rightSidebarOpen', String(open)); },
     overlay: { className: 'right-sidebar-overlay', backdropClass: 'right-sidebar-backdrop' },

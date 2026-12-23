@@ -555,13 +555,6 @@
     <script src="/static/js/search-suggest.js"></script>
     <script src="/static/js/search.js"></script>
 
-    <!-- Embed resource data for chat -->
-    {{ if .ResourceIRI }}
-    <script id="resource-data" type="application/json">
-      {{ toJSON . }}
-    </script>
-    {{ end }}
-
     <!-- Chat functionality -->
     <script src="/static/js/chat-markdown.js"></script>
     <script src="/static/js/chat-models.js"></script>

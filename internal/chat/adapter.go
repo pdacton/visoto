@@ -38,6 +38,7 @@ type startParams struct {
 	system  string
 	history []Message
 	prompt  string
+	effort  string     // the tier's reasoning effort; adapters without one ignore it
 	tools   []toolDecl // nil when the model is configured with tools = false
 }
 
@@ -79,12 +80,17 @@ type toolResult struct {
 	isError bool
 }
 
-// usage is token counts as the provider reports them (AG-31).
+// usage is token counts as the provider reports them (AG-31). cached is the
+// part of input the provider served from its prompt cache.
 type usage struct {
-	input, output int
+	input, output, cached int
 }
 
-func (u *usage) add(o usage) { u.input += o.input; u.output += o.output }
+func (u *usage) add(o usage) {
+	u.input += o.input
+	u.output += o.output
+	u.cached += o.cached
+}
 
 // adapters by config adapter name.
 var adapters = map[string]adapter{
@@ -155,17 +161,14 @@ func errorCode(err error) string {
 	return CodeProvider
 }
 
-// maxToolResult caps one tool result so it fits every configured model's
-// context window (AG-29).
-const maxToolResult = 32 << 10
-
-// capToolResult truncates s to maxToolResult bytes on a rune boundary and
-// says so, so the model knows the result is partial.
-func capToolResult(s string) string {
-	if len(s) <= maxToolResult {
+// capToolResult truncates s to limit bytes on a rune boundary (AG-29) and says
+// so, so the model knows the result is partial. A result is sent again with
+// every later turn of the prompt, so its size counts several times.
+func capToolResult(s string, limit int) string {
+	if len(s) <= limit {
 		return s
 	}
-	cut := maxToolResult
+	cut := limit
 	for cut > 0 && !utf8.RuneStart(s[cut]) {
 		cut--
 	}
@@ -184,8 +187,8 @@ type stepResult struct {
 }
 
 // step runs one model turn on conv and, when the model asks for tools, runs
-// them and adds their results — the unit of work of one /api/chat request.
-func step(ctx context.Context, conv conversation, run toolRunner) (stepResult, error) {
+// them and adds their results, each capped at limit bytes — the unit of work of one /api/chat request.
+func step(ctx context.Context, conv conversation, run toolRunner, limit int) (stepResult, error) {
 	t, err := conv.turn(ctx)
 	if isOverloaded(err) {
 		logger.Get().Info("chat: provider overloaded, retrying once", slog.String("error", err.Error()))
@@ -211,7 +214,7 @@ func step(ctx context.Context, conv conversation, run toolRunner) (stepResult, e
 	for _, call := range t.toolCalls {
 		logger.Get().Debug("calling MCP tool", slog.String("tool", call.name))
 		content, isError := run(ctx, call.name, call.args)
-		results = append(results, toolResult{call: call, content: capToolResult(content), isError: isError})
+		results = append(results, toolResult{call: call, content: capToolResult(content, limit), isError: isError})
 		r.progress = append(r.progress, call.name)
 	}
 	conv.addResults(results)

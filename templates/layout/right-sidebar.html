@@ -7,9 +7,9 @@
       <div class="chat-container d-flex flex-column h-100">
         <!-- Chat header with clear button -->
         <div class="chat-header p-3 border-bottom d-flex justify-content-between align-items-center">
-          <h3 class="mb-0">{{ t "chat.title" "Resource Assistant" }}</h3>
+          <h3 class="mb-0">{{ t "topbar.assistant" "Otto, the assistant" }}</h3>
           <div class="d-flex">
-            <a href="#" id="chat-clear" class="nav-link" data-bs-toggle="tooltip" data-bs-placement="bottom" aria-label="{{ t "chat.clearHistory" "Clear chat history" }}" data-bs-original-title="{{ t "chat.clearHistory" "Clear chat history" }}">
+            <a href="#" id="chat-clear" class="nav-link" data-bs-toggle="tooltip" data-bs-placement="bottom" aria-label="{{ t "chat.clearHistory" "Delete conversation" }}" data-bs-original-title="{{ t "chat.clearHistory" "Delete conversation" }}">
               <i data-lucide="trash" aria-hidden="true"></i>
             </a>
             <a href="#" id="right-sidebar-close" class="nav-link" data-bs-toggle="tooltip" data-bs-placement="bottom" aria-label="{{ t "chat.closeSidebar" "Close sidebar" }}" data-bs-original-title="{{ t "chat.closeSidebar" "Close sidebar" }}">
@@ -27,16 +27,8 @@
         </div>
         <template id="chat-models-config">{{ toJSON chatModels }}</template>
 
-        <!-- Messages area (scrollable) -->
-        <div id="chat-messages" class="flex-grow-1 overflow-auto p-3">
-          <!-- Initial state: loading -->
-          <div id="chat-initial" class="text-muted text-center mt-5">
-            <div class="spinner-border spinner-border-sm mb-2" role="status">
-              <span class="visually-hidden">{{ t "graphs.loading" "Loading..." }}</span>
-            </div>
-            <p>{{ t "chat.analyzing" "Analyzing resource..." }}</p>
-          </div>
-        </div>
+        <!-- Messages, filled by chat.js; the resource shown goes along with a question -->
+        <div id="chat-messages" class="flex-grow-1 overflow-auto p-3" data-resource-iri="{{ .ResourceIRI }}" aria-live="polite"></div>
 
         <!-- Input area (fixed at bottom) -->
         <div class="chat-input p-3 border-top">
@@ -44,7 +36,7 @@
             <div class="input-group">
               <input type="text" id="chat-input" class="form-control"
                      placeholder="{{ t "chat.inputPlaceholder" "Ask a question..." }}" autocomplete="off">
-              <button type="submit" class="btn btn-primary" id="chat-send">
+              <button type="submit" class="btn btn-primary" id="chat-send" aria-label="{{ t "chat.send" "Send" }}">
                 <i data-lucide="send"></i>
               </button>
             </div>

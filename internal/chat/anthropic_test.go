@@ -97,7 +97,7 @@ func (f *fakeTools) ChatCall(_ context.Context, name string, _ map[string]any) (
 
 func testDecls(t *testing.T) []toolDecl {
 	t.Helper()
-	d, err := toolDecls(context.Background(), &fakeTools{})
+	d, err := toolDecls(context.Background(), &fakeTools{}, tier{tools: []string{"list_prefixes", "search_by_label"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -113,8 +113,8 @@ func ask(t *testing.T, ad adapter, p startParams, tools *fakeTools) (string, usa
 	}
 	conv := ad.start(p)
 	var total usage
-	for range maxAgenticIterations {
-		r, err := step(context.Background(), conv, tools.ChatCall)
+	for range basicTier.maxSteps {
+		r, err := step(context.Background(), conv, tools.ChatCall, 1<<10)
 		total.add(r.usage)
 		if err != nil || r.done {
 			return r.answer, total, err
@@ -154,7 +154,7 @@ func TestAnthropicRunsTheToolLoop(t *testing.T) {
 	}
 	first := f.bodies[0]
 	// The configured model is what goes on the wire (roadmap 1.2).
-	if first["model"] != "claude-haiku-5-5" || first["system"] != "sys" || first["fallbacks"] != "default" ||
+	if first["model"] != "claude-haiku-5-5" || systemText(first) != "sys" || first["fallbacks"] != "default" ||
 		f.keys[0] != "sk-test|2023-06-01|" || !strings.Contains(f.betas[0], "server-side-fallback-2026-07-01") {
 		t.Errorf("first request: model=%v system=%v fallbacks=%v key=%q beta=%q", first["model"], first["system"], first["fallbacks"], f.keys[0], f.betas[0])
 	}
@@ -279,7 +279,7 @@ func postChat(t *testing.T, h gin.HandlerFunc, model string) *httptest.ResponseR
 	r.POST("/chat", h)
 	first, _ := json.Marshal(ChatRequest{Message: "q", Model: model})
 	body := string(first)
-	for range maxAgenticIterations + 1 {
+	for range fullTier.maxSteps + 1 {
 		rec := httptest.NewRecorder()
 		r.ServeHTTP(rec, httptest.NewRequest("POST", "/chat", strings.NewReader(body)))
 		var resp ChatResponse
@@ -292,6 +292,20 @@ func postChat(t *testing.T, h gin.HandlerFunc, model string) *httptest.ResponseR
 	}
 	t.Fatal("no answer within the step cap")
 	return nil
+}
+
+// systemText is the system prompt of a captured request, "" unless it is one
+// block that ends the cached prefix.
+func systemText(body map[string]any) string {
+	blocks, _ := body["system"].([]any)
+	if len(blocks) != 1 {
+		return ""
+	}
+	b := blocks[0].(map[string]any)
+	if b["cache_control"] == nil {
+		return ""
+	}
+	return b["text"].(string)
 }
 
 func ownKey(key string) *fakeGate {
@@ -328,16 +342,17 @@ func TestHandlerRejectedOwnKeyIsNamed(t *testing.T) {
 }
 
 func TestCapToolResult(t *testing.T) {
+	const limit = 1000
 	short := "small"
-	if capToolResult(short) != short {
+	if capToolResult(short, limit) != short {
 		t.Error("a small result must pass unchanged")
 	}
-	long := strings.Repeat("é", maxToolResult) // 2 bytes per rune
-	out := capToolResult(long)
-	if !strings.Contains(out, "[truncated: the tool returned") || len(out) > maxToolResult+200 {
+	long := strings.Repeat("é", limit) // 2 bytes per rune
+	out := capToolResult(long, limit)
+	if !strings.Contains(out, "[truncated: the tool returned") || len(out) > limit+200 {
 		t.Errorf("len %d, tail %q", len(out), out[len(out)-80:])
 	}
-	if !strings.HasPrefix(out, "é") || strings.Contains(out[:maxToolResult-1], "�") {
+	if !strings.HasPrefix(out, "é") || strings.Contains(out[:limit-1], "�") {
 		t.Error("cut must fall on a rune boundary")
 	}
 }
