@@ -6,15 +6,18 @@
     <div class="collapse navbar-collapse" id="right-sidebar-menu">
       <div class="chat-container d-flex flex-column h-100">
         <!-- Chat header with clear button -->
-        <div class="chat-header p-3 pe-2 border-bottom d-flex justify-content-between align-items-center">
+        <div class="chat-header position-relative p-3 pe-2 border-bottom d-flex justify-content-between align-items-center">
           <div class="chat-heading d-flex flex-wrap align-items-center">
             <h3 class="mb-0">{{ t "topbar.assistant" "Otto, the assistant" }}</h3>
             <!-- Model picker: filled by chat.js from the island below; hidden while
                  only one model is usable. Which ones are usable is decided in the
                  browser (accounts.js adds plan and own keys) and re-checked by the
                  server. In a narrow panel it wraps below the title. -->
-            <div class="chat-model text-end d-none" data-chat-model-picker>
-              <select id="chat-model" class="btn btn-ghost btn-sm" aria-label="{{ t "chat.model" "Model" }}" title="{{ t "chat.model" "Model" }}"></select>
+            <div class="chat-model dropdown position-static text-end d-none" data-chat-model-picker>
+              <button type="button" id="chat-model" class="btn btn-ghost btn-sm mw-100" data-bs-toggle="dropdown" aria-expanded="false" title="{{ t "chat.model" "Model" }}">
+                <span class="visually-hidden">{{ t "chat.model" "Model" }}: </span><span class="text-truncate" data-chat-model-name></span>
+              </button>
+              <div class="dropdown-menu dropdown-menu-end" data-chat-model-menu></div>
             </div>
           </div>
           <div class="d-flex flex-shrink-0">

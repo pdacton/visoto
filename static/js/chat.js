@@ -80,16 +80,6 @@
       models = [];
     }
     try { access = JSON.parse(sessionStorage.getItem(ACCESS_KEY)) || {}; } catch (e) { access = {}; }
-    const select = document.getElementById('chat-model');
-    if (select) {
-      select.addEventListener('change', function () {
-        if (select.value === selectedModel) return;
-        selectedModel = select.value;
-        localStorage.setItem(VisotoChatModels.STORAGE_KEY, selectedModel);
-        // A new model starts a new conversation: providers do not share history (AG-11).
-        clearChatHistory();
-      });
-    }
     renderModelPicker();
   }
 
@@ -97,17 +87,29 @@
     const list = VisotoChatModels.usable(models, access);
     selectedModel = VisotoChatModels.choose(models, access, localStorage.getItem(VisotoChatModels.STORAGE_KEY));
     const wrap = document.querySelector('[data-chat-model-picker]');
-    const select = document.getElementById('chat-model');
-    if (!wrap || !select) return;
-    select.textContent = '';
-    list.forEach(m => {
-      const opt = document.createElement('option');
-      opt.value = m.id;
-      opt.textContent = m.label || m.id;
-      opt.selected = m.id === selectedModel;
-      select.appendChild(opt);
-    });
+    if (!wrap) return;
+    wrap.querySelector('[data-chat-model-name]').textContent = modelLabel(selectedModel);
+    wrap.querySelector('[data-chat-model-menu]').replaceChildren(...list.map(m => {
+      const item = document.createElement('button');
+      item.type = 'button';
+      item.className = 'dropdown-item';
+      item.textContent = m.label || m.id;
+      if (m.id === selectedModel) {
+        item.classList.add('active');
+        item.setAttribute('aria-current', 'true');
+      }
+      item.addEventListener('click', () => chooseModel(m.id));
+      return item;
+    }));
     wrap.classList.toggle('d-none', list.length < 2);
+  }
+
+  function chooseModel(id) {
+    if (id === selectedModel) return;
+    localStorage.setItem(VisotoChatModels.STORAGE_KEY, id);
+    renderModelPicker();
+    // A new model starts a new conversation: providers do not share history (AG-11).
+    clearChatHistory();
   }
 
   function modelLabel(id) {

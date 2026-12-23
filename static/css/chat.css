@@ -6,6 +6,11 @@
   background-color: var(--tblr-bg-surface);
 }
 
+/* Fill the panel on phones too, where Tabler centres a navbar's content. */
+aside.right-sidebar > .container-fluid {
+  align-items: stretch;
+}
+
 /* Chat header */
 .chat-header {
   flex-shrink: 0;
@@ -32,14 +37,41 @@
   min-width: 0;
 }
 
-/* The look is Tabler's .btn-ghost; this only lets a <select> size like a
-   button: as wide as the chosen name (browsers without field-sizing: as the
-   longest one), without the arrow. */
-.chat-model select {
-  appearance: none;
-  field-sizing: content;
-  max-width: 100%;
-  text-overflow: ellipsis;
+/* Open looks like hovered, as in the topbar, not Tabler's blue "active". */
+.chat-model .btn {
+  --tblr-btn-active-bg: var(--tblr-btn-hover-bg);
+  --tblr-btn-active-color: var(--tblr-btn-hover-color);
+  --tblr-btn-active-border-color: var(--tblr-btn-hover-border-color);
+}
+
+/* Tabler flattens every .dropdown-menu inside a vertical navbar into an indented
+   nav list, and this panel is one. Put its standard dropdown back, from its own
+   variables; only the items' vertical padding is tighter. The menu hangs from
+   the header, not the button (.position-static), so it fits a narrow panel. */
+aside.right-sidebar .chat-header .chat-model .dropdown-menu {
+  --tblr-dropdown-item-padding-y: 0.25rem;
+  position: absolute;
+  top: calc(100% - 0.75rem);
+  right: 0.5rem;
+  left: auto;
+  max-width: calc(100% - 1rem);
+  padding: var(--tblr-dropdown-padding-y) var(--tblr-dropdown-padding-x);
+  color: var(--tblr-dropdown-color);
+  background: var(--tblr-dropdown-bg);
+  border: var(--tblr-dropdown-border-width) solid var(--tblr-dropdown-border-color);
+  box-shadow: var(--tblr-dropdown-box-shadow);
+}
+
+aside.right-sidebar .navbar-collapse .chat-model .dropdown-menu .dropdown-item {
+  width: 100%;
+  padding: var(--tblr-dropdown-item-padding-y) var(--tblr-dropdown-item-padding-x);
+  border-radius: var(--tblr-dropdown-item-border-radius, 0);
+  white-space: normal;
+}
+
+aside.right-sidebar .navbar-collapse .chat-model .dropdown-menu .dropdown-item.active {
+  color: var(--tblr-dropdown-link-active-color);
+  background: var(--tblr-dropdown-link-active-bg);
 }
 
 #chat-clear {
