@@ -12,7 +12,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
   if (!rightSidebar || !pageWrapper || !rightSidebarToggle) return;
 
-  // Width constraints
+  // Width constraints; base.html's pre-paint head start repeats them.
   const MIN_WIDTH = 200;
   const MAX_WIDTH = 600;
   const DEFAULT_WIDTH = 250;
@@ -52,6 +52,11 @@ document.addEventListener('DOMContentLoaded', function () {
     writeOpen: function (open) { setLocalStorage('rightSidebarOpen', String(open)); },
     overlay: { className: 'right-sidebar-overlay', backdropClass: 'right-sidebar-backdrop' },
   });
+
+  // Hand over from the pre-paint head start in layout/base.html: the inline
+  // styles just set are the real state, and the class would hold the page's
+  // margin open through a later close.
+  document.documentElement.classList.remove('vs-assistant-preload-open');
 
   // Close button handler (inside sidebar)
   const rightSidebarClose = document.getElementById('right-sidebar-close');

@@ -11,6 +11,9 @@
   let isProcessing = false;
   let models = [];        // every configured model (#chat-models-config)
   let access = {};        // what this visitor may use: { premium, keys } (accounts.js)
+  // The last known access, so the picker is there from the first paint of the
+  // next page. Only a hint: accounts.js corrects it, the server checks it.
+  const ACCESS_KEY = 'visoto-chat-access';
   let selectedModel = ''; // the chosen model's id
 
   // accounts.js (commercial edition) passes the visitor's plan and stored
@@ -18,11 +21,11 @@
   window.VisotoChat = {
     setAccess: function (a) {
       access = a || {};
+      try { sessionStorage.setItem(ACCESS_KEY, JSON.stringify(access)); } catch (e) { /* private mode */ }
       renderModelPicker();
     }
   };
 
-  document.addEventListener('DOMContentLoaded', initializeChat);
 
   function initializeChat() {
     const chatForm = document.getElementById('chat-form');
@@ -44,6 +47,8 @@
     } else {
       showWelcome();
     }
+
+    keepAtEnd(chatMessages);
 
     // Handle form submission
     chatForm.addEventListener('submit', function(e) {
@@ -74,7 +79,7 @@
       console.error('chat: bad model list', e);
       models = [];
     }
-    if (window.visotoChatAccess) access = window.visotoChatAccess;
+    try { access = JSON.parse(sessionStorage.getItem(ACCESS_KEY)) || {}; } catch (e) { access = {}; }
     const select = document.getElementById('chat-model');
     if (select) {
       select.addEventListener('change', function () {
@@ -400,6 +405,7 @@
 
     messageDiv.appendChild(bubbleDiv);
     chatMessages.appendChild(messageDiv);
+    sizes.observe(messageDiv);
 
     if (shouldScroll) {
       scrollToBottom();
@@ -432,7 +438,23 @@
     }
   }
 
+  // The area shrinks and messages re-wrap after the first paint (icons, model
+  // picker, fonts) and when the panel is resized; a reader at the last message
+  // stays there. Only scrolling up lets go of the end.
+  let atEnd = false;
+  let lastTop = 0;
+  const sizes = new ResizeObserver(() => { if (atEnd) scrollToBottom(); });
+  function keepAtEnd(box) {
+    box.addEventListener('scroll', () => {
+      if (box.scrollTop + box.clientHeight >= box.scrollHeight - 2) atEnd = true;
+      else if (box.scrollTop < lastTop) atEnd = false;
+      lastTop = box.scrollTop;
+    }, { passive: true });
+    sizes.observe(box);
+  }
+
   function scrollToBottom() {
+    atEnd = true;
     const chatMessages = document.getElementById('chat-messages');
     if (chatMessages) {
       chatMessages.scrollTop = chatMessages.scrollHeight;
@@ -443,5 +465,11 @@
   function parseMarkdown(text) {
     return window.VisotoChatMarkdown.render(text, window.location.origin);
   }
+
+  // <vs-chat-start> closes the panel's markup, so the conversation is in place
+  // before the browser first paints the page (see base.html).
+  customElements.define('vs-chat-start', class extends HTMLElement {
+    connectedCallback() { initializeChat(); }
+  });
 
 })();

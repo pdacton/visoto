@@ -62,6 +62,14 @@
           if (localStorage.getItem('visoto-sidebar-collapsed') === '1') {
             document.documentElement.classList.add('vs-sidebar-preload-collapsed');
           }
+          // And for the assistant on the right, which stays open from page to
+          // page until the visitor closes it (keys, default and limits owned by
+          // right-sidebar.js).
+          if (localStorage.getItem('rightSidebarOpen') === 'true') {
+            var r = parseInt(localStorage.getItem('rightSidebarWidth'), 10) || 250;
+            document.documentElement.style.setProperty('--vs-assistant-width', Math.max(200, Math.min(600, r)) + 'px');
+            document.documentElement.classList.add('vs-assistant-preload-open');
+          }
         } catch (e) { /* private mode: fall back to the CSS default */ }
       })();
     </script>
@@ -93,6 +101,14 @@
          hook, and VisotoApi.url() for plain fetch()es. In <head> so it is defined
          before any script that builds a URL. -->
     <script src="/static/js/api-url.js"></script>
+    <!-- Endpoint switcher, and the chat, which needs the active endpoint. In
+         <head> so that an open assistant shows its conversation from the first
+         paint: chat.js starts at <vs-chat-start>, the end of the panel's markup
+         (right-sidebar.html), not after the CDN scripts at the end of <body>. -->
+    <script src="/static/js/endpoint-switcher.js"></script>
+    <script src="/static/js/chat-markdown.js"></script>
+    <script src="/static/js/chat-models.js"></script>
+    <script src="/static/js/chat.js"></script>
 
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -554,14 +570,6 @@
     <script src="/static/js/right-sidebar.js"></script>
     <script src="/static/js/search-suggest.js"></script>
     <script src="/static/js/search.js"></script>
-
-    <!-- Chat functionality -->
-    <script src="/static/js/chat-markdown.js"></script>
-    <script src="/static/js/chat-models.js"></script>
-    <script src="/static/js/chat.js"></script>
-
-    <!-- Endpoint switcher -->
-    <script src="/static/js/endpoint-switcher.js"></script>
 
     <!-- UI language switcher -->
     <script src="/static/js/language-switcher.js"></script>

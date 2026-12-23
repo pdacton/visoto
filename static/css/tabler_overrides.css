@@ -377,6 +377,18 @@ html:not([data-bs-navbar-position="vertical"]) .page:has(> [class*="navbar-expan
     :root.vs-sidebar-preload-collapsed .page-wrapper {
         margin-left: 0;
     }
+
+    /* The same head start for the assistant on the right, whose default is
+       closed: base.html sets the class and the stored width before the first
+       paint, right-sidebar.js takes over and removes the class. */
+    :root.vs-assistant-preload-open aside.right-sidebar {
+        margin-right: 0;
+        width: var(--vs-assistant-width);
+    }
+
+    :root.vs-assistant-preload-open .page-wrapper {
+        margin-right: var(--vs-assistant-width);
+    }
 }
 
 /* The nav is longer than the viewport on most screens, and the sidebar is fixed,
