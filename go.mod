@@ -4,7 +4,7 @@ go 1.27.5
 
 require (
 	github.com/BurntSushi/toml v1.6.0
-	github.com/gin-contrib/multitemplate v1.1.6
+	github.com/gin-contrib/multitemplate v1.1.7
 	github.com/gin-gonic/gin v1.12.0
 	github.com/mark3labs/mcp-go v1.10.0
 	github.com/nicksnyder/go-i18n/v2 v2.7.0
