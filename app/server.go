@@ -276,10 +276,15 @@ func stampEndpointData(c *gin.Context, data *parser.TemplateData) {
 	}
 	data.GraphQueryURL = proxyEndpointURL(c)
 	data.EndpointPrefixes = parser.NewPagePrefixes(cfg.PrefixesFor(activeEndpointURL(c)))
-	data.LabelPath = sparql.DefaultLabelPath
+	data.LabelPath = labelPath()
+}
+
+// labelPath is the "label" magic property: the alternation of name properties.
+func labelPath() string {
 	if path, ok := cfg.RDF.MagicProperties["label"]; ok {
-		data.LabelPath = path
+		return path
 	}
+	return sparql.DefaultLabelPath
 }
 
 // proxyEndpointURL is the URL the BROWSER uses for SPARQL — the same-origin
@@ -1089,6 +1094,10 @@ func buildRoutes(router *gin.Engine, d routeDeps, plugins []Plugin) (*routeTable
 	// so the ?iri= alone determines the response.
 	t.GET("/api/cube-table/:id", access.Browse, epFromURL, langFromURL, cubeTableHandler)
 	t.GET("/api/faceted-table/:id", access.Browse, epFromURL, langFromURL, facetedTableHandler)
+	// Backs the propertyTable partial: columns are a property list, not a query.
+	t.GET("/api/property-table/:id", access.Browse, epFromURL, langFromURL, propertyTableHandler)
+	t.GET("/api/property-table/:id/properties", access.Browse, epFromURL, langFromURL, propertyListHandler)
+	t.GET("/api/property-table/:id/values", access.Browse, epFromURL, langFromURL, propertyValuesHandler)
 	// The lazy tree's level fetches. One route for every role — see lazy_tree.go.
 	t.GET("/api/lazy-tree/:id/:role", access.Browse, epFromURL, langFromURL, lazyTreeHandler)
 	t.GET("/api/facet-values/:id/:var", access.Browse, epFromURL, langFromURL, facetValuesHandler)

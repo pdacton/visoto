@@ -133,7 +133,9 @@ func BuildWorkingSetQuery(declared, classIRI, keyVar, term, searchProp string, m
 	if err != nil {
 		return "", err
 	}
-	inner := fmt.Sprintf("{ SELECT ?%s WHERE { %s } LIMIT %d }", keyVar, body, max)
+	// DISTINCT: a search matches a multilingual name once per language, and every
+	// repeated key would repeat its table rows (706 concepts came back as 2646).
+	inner := fmt.Sprintf("{ SELECT DISTINCT ?%s WHERE { %s } LIMIT %d }", keyVar, body, max)
 
 	re := MembershipTriplePattern(keyVar)
 	if re.MatchString(q) {

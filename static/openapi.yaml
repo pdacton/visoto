@@ -381,6 +381,120 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/FacetValues" }
 
+  /api/property-table/{id}:
+    get:
+      tags: [Tables]
+      summary: Load a property table
+      description: |
+        Backs the `propertyTable` partial: the instances of class `iri` with
+        their values for the properties named by `col`. The query is generated
+        from these parameters. All filters and the search apply together over
+        the full class; the result is capped at `max` entities. Values come back
+        flat and are grouped into cells by the client.
+
+        Filters are `f.<n>` parameters, where `<n>` is the position of the
+        column among the `col` parameters, or `key` for the entity's label:
+
+        | Filter kind | Parameters |
+        |---|---|
+        | select | `f.<n>` repeated, one per selected value |
+        | range | `f.<n>.min`, `f.<n>.max` |
+        | text | `f.<n>` (single term) |
+        | any | `f.<n>.novalue=1` also matches entities without a value |
+        | any | `f.<n>.as`, `f.<n>.type` — control and value type |
+
+        A response applying a free-text filter or a search is not cached.
+      operationId: propertyTable
+      parameters:
+        - $ref: "#/components/parameters/propertyTableId"
+        - $ref: "#/components/parameters/src"
+        - $ref: "#/components/parameters/classIri"
+        - name: col
+          in: query
+          description: |
+            One column, repeated in display order (at most 30). Either `@var`, a
+            `<sparql-column>` declared in `src`, or a property IRI, or two joined
+            by `>` for a property of a linked entity. May be preceded by the value
+            type (`iri`, `string`, `number`, `date`) and a space.
+          schema: { type: array, items: { type: string } }
+          example: ["iri http://schema.org/gender", "http://schema.org/address>http://schema.org/postalCode"]
+        - name: q
+          in: query
+          description: Term to find in the entity's IRI or label, or in any column (an IRI column by its label).
+          schema: { type: string }
+        - name: max
+          in: query
+          description: Entity cap, clamped to 20000.
+          schema: { type: integer, default: 20000, maximum: 20000 }
+        - $ref: "#/components/parameters/endpoint"
+        - $ref: "#/components/parameters/lang"
+      responses:
+        "200":
+          description: The table. Only `error` and `query` are set when the query failed.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PropertyTable" }
+        "400": { $ref: "#/components/responses/JSONError" }
+
+  /api/property-table/{id}/properties:
+    get:
+      tags: [Tables]
+      summary: List the properties a table can show
+      description: |
+        Properties used by the instances of class `iri` or, with `via`, by the
+        entities they link to. Reads a sample of 1000 entities unless `full` is
+        set, so a rare property can be missing.
+      operationId: propertyTableProperties
+      parameters:
+        - $ref: "#/components/parameters/propertyTableId"
+        - $ref: "#/components/parameters/classIri"
+        - name: via
+          in: query
+          description: Property IRI leading to the linked entities.
+          schema: { type: string, format: iri }
+        - name: full
+          in: query
+          description: "`1` scans every entity instead of a sample."
+          schema: { type: string }
+        - $ref: "#/components/parameters/endpoint"
+        - $ref: "#/components/parameters/lang"
+      responses:
+        "200":
+          description: Properties, most used first. Only `error` is set when the query failed.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PropertyList" }
+        "400": { $ref: "#/components/responses/JSONError" }
+
+  /api/property-table/{id}/values:
+    get:
+      tags: [Tables]
+      summary: List the values of a property column
+      description: The 200 most frequent values of one column, with the number of entities carrying each.
+      operationId: propertyTableValues
+      parameters:
+        - $ref: "#/components/parameters/propertyTableId"
+        - $ref: "#/components/parameters/src"
+        - $ref: "#/components/parameters/classIri"
+        - name: col
+          in: query
+          required: true
+          description: The column, as in `/api/property-table/{id}`.
+          schema: { type: string }
+        - $ref: "#/components/parameters/endpoint"
+        - $ref: "#/components/parameters/lang"
+      responses:
+        "200":
+          description: Values. `error` is set when enumeration failed.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/FacetValues" }
+        "400":
+          description: Invalid class IRI or column.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/FacetValues" }
+
   /api/cube-table/{id}:
     get:
       tags: [Tables]
@@ -1482,6 +1596,20 @@ components:
       description: Resource IRI substituted for the `??` placeholder.
       schema: { type: string, format: iri }
       example: http://schema.org/Person
+    classIri:
+      name: iri
+      in: query
+      required: true
+      description: Class whose instances are the rows.
+      schema: { type: string, format: iri }
+      example: http://schema.org/Person
+    propertyTableId:
+      name: id
+      in: path
+      required: true
+      description: Table id; names the `<sparql-columns for>` block that `@var` columns come from.
+      schema: { type: string }
+      example: instances
     title:
       name: title
       in: query
@@ -1614,6 +1742,48 @@ components:
           type: object
           description: IRI → resource icon path.
           additionalProperties: { type: string }
+
+    PropertyTable:
+      type: object
+      properties:
+        table:
+          type: object
+          properties:
+            terms:
+              type: array
+              description: Every distinct value, referred to by index.
+              items: { $ref: "#/components/schemas/Binding" }
+            keys:
+              type: array
+              description: Term index of each entity.
+              items: { type: integer }
+            cells:
+              type: array
+              description: "One value each: [entity index, column index, term index]."
+              items: { type: array, items: { type: integer }, minItems: 3, maxItems: 3 }
+        total: { type: integer, description: Entities in the class or matching the filters. }
+        complete: { type: boolean, description: True when `table` holds every one of them. }
+        icons:
+          type: [object, "null"]
+          description: IRI → resource icon path.
+          additionalProperties: { type: string }
+        query: { type: string, description: The SPARQL query that was run. }
+        error: { type: string }
+
+    PropertyList:
+      type: object
+      properties:
+        properties:
+          type: array
+          items:
+            type: object
+            properties:
+              iri: { type: string, format: iri }
+              label: { type: string }
+              subjects: { type: integer, description: Entities carrying the property. }
+              links: { type: boolean, description: Has values that are not literals. }
+        sampled: { type: integer, description: Entities looked at. }
+        error: { type: string }
 
     FacetValues:
       type: object

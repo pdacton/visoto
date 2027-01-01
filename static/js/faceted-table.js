@@ -511,8 +511,10 @@
     }
 
     menu.dataset.loaded = 'loading';
-    var url = VisotoApi.url('/api/facet-values/' + encodeURIComponent(ctx.id) + '/' + encodeURIComponent(name),
-      { iri: ctx.iri || '' });
+    // ctx.valuesURL lets a table with its own enumeration route supply it.
+    var url = ctx.valuesURL ? ctx.valuesURL(name)
+      : VisotoApi.url('/api/facet-values/' + encodeURIComponent(ctx.id) + '/' + encodeURIComponent(name),
+          { iri: ctx.iri || '' });
     fetch(url, fetchOptions({ headers: { 'Accept': 'application/json' } }))
       .then(function (r) { return r.json(); })
       .then(function (data) {
@@ -585,6 +587,7 @@
         id: ctx.facetFor,
         iri: ctx.iri,
         localValues: ctx.localValues,
+        valuesURL: ctx.valuesURL,
         onChange: function () {
           syncActive();
           if (ctx.onChange) ctx.onChange.apply(this, arguments);
