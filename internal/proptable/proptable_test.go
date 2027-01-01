@@ -76,7 +76,8 @@ func TestSearchAndFiltersCombine(t *testing.T) {
 		`?key rdfs:label ?m . FILTER(CONTAINS(LCASE(STR(?m)), "zü\"rich"))`,
 		"?key schema:name ?m .", "?key <http://ex/name> ?m .", "?key <http://ex/size> ?m .",
 		"?x <http://ex/place> ?o } } ?o (rdfs:label|schema:name) ?m",
-		"FILTER(EXISTS { ?key (<http://ex/place>)/(rdfs:label|schema:name) ?__facet_c1",
+		"{ SELECT DISTINCT ?o0 WHERE { ?x a <http://ex/C> . ?x <http://ex/place> ?o0 } } ?o0 (rdfs:label|schema:name) ?m",
+		"?key <http://ex/place> ?o0 .",
 		"|| NOT EXISTS { ?key <http://ex/size> ?__facet_c2 })",
 	} {
 		if !strings.Contains(q, want) {

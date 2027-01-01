@@ -116,8 +116,8 @@ func (r Request) keyPattern() (string, error) {
 	} else {
 		b.WriteString("    " + r.membership() + "\n")
 	}
-	for _, con := range r.Filters {
-		f, err := facet.MemberFilter(KeyVar, r.withLabelHop(con))
+	for i, con := range r.Filters {
+		f, err := r.filterPattern(i, con)
 		if err != nil {
 			return "", err
 		}
@@ -128,13 +128,31 @@ func (r Request) keyPattern() (string, error) {
 	return b.String(), nil
 }
 
-// withLabelHop makes a text filter on an IRI column test the linked entity's
-// label, which is what the cell shows, instead of the IRI string.
-func (r Request) withLabelHop(con facet.FacetConstraint) facet.FacetConstraint {
-	if con.Spec.Control == facet.ControlText && con.Spec.Type == facet.TypeIRI {
-		con.Spec.Path = "(" + con.Spec.Path + ")/(" + r.LabelPath + ")"
+// filterPattern narrows ?key by one constraint. A text filter on an IRI column
+// tests the linked entity's label, which is what the cell shows.
+func (r Request) filterPattern(i int, con facet.FacetConstraint) (string, error) {
+	if con.Spec.Control != facet.ControlText || con.Spec.Type != facet.TypeIRI {
+		return facet.MemberFilter(KeyVar, con)
 	}
-	return con
+	if con.HasNoValue() {
+		// "or no value" needs the disjunction of one FILTER over the entity.
+		con.Spec.Path = "(" + con.Spec.Path + ")/(" + r.LabelPath + ")"
+		return facet.MemberFilter(KeyVar, con)
+	}
+	if len(con.Values) == 0 || strings.TrimSpace(con.Values[0]) == "" {
+		return "", nil
+	}
+	return r.linkedMatch(con.Spec.Path, strings.TrimSpace(con.Values[0]), "?o"+strconv.Itoa(i)), nil
+}
+
+// linkedMatch binds ?key to the entities whose linked entity has the term in its
+// label. It finds the matching linked entities first and walks back: usually they
+// are few compared to the rows pointing at them, and testing the label per entity
+// instead took over 30s rather than 5s on the 800k organisations of LINDAS.
+func (r Request) linkedMatch(path, term, obj string) string {
+	return fmt.Sprintf(
+		"{ SELECT DISTINCT %[1]s WHERE { { SELECT DISTINCT %[1]s WHERE { ?x a %[2]s . ?x %[3]s %[1]s } } %[1]s (%[4]s) ?m . %[5]s } } ?key %[3]s %[1]s .",
+		obj, r.Class.Term(), path, r.LabelPath, facet.PortableTextMatch("?m", term))
 }
 
 // searchLegs returns one UNION branch per place the term may occur: the IRI, the
@@ -165,11 +183,7 @@ func (r Request) searchLegs(term string) []string {
 			literal(col.Path)
 			continue
 		}
-		// Linked entities are few compared to the rows pointing at them, so find
-		// the matching ones first and walk back.
-		legs = append(legs, fmt.Sprintf(
-			"{ { SELECT DISTINCT ?o WHERE { { SELECT DISTINCT ?o WHERE { ?x a %s . ?x %s ?o } } ?o (%s) ?m . %s } } ?key %s ?o . %s }",
-			r.Class.Term(), col.Path, r.LabelPath, contains("?m"), col.Path, r.membership()))
+		legs = append(legs, fmt.Sprintf("{ %s %s }", r.linkedMatch(col.Path, term, "?o"), r.membership()))
 	}
 	return legs
 }

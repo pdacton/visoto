@@ -396,7 +396,7 @@
       else if (action === 'csv') table.download('csv', name + '.csv', { bom: true });
       else if (action === 'json') {
         // Values stay lists in JSON; the spreadsheet formats join them.
-        table.download(function (cols, data, options, setFile) {
+        table.download(function (list, options, setFile) {
           var shown = [keyColumn].concat(columns);
           setFile(JSON.stringify(table.getData('active').map(function (row) {
             var out = {};
