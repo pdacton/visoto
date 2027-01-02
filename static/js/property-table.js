@@ -36,6 +36,9 @@
     });
     var endpointSlug = VisotoApi.defaults().endpoint || '';
     var STORE_KEY = 'vs-property-columns:' + endpointSlug + ':' + CFG.iri + ':' + CFG.id;
+    // What the table shows until the user chooses: the declared columns, or with
+    // CFG.auto the ones the server picks; null while it has not been asked.
+    var defaults = CFG.auto ? null : declared;
     var nextField = 1;
     var columns = []; // shown, in order: { id, label, decl, field, spec, type }
 
@@ -52,10 +55,30 @@
     function loadColumns() {
       var saved = MODEL.readSaved(window.localStorage, STORE_KEY, declared.map(function (d) { return d.id; }));
       var lang = VisotoApi.defaults().lang;
-      columns = (saved || declared).map(function (c) {
+      if (!saved) return loadDefaults().then(function (list) {
+        columns = list.map(function (c) { return makeColumn(c.id, c.label); });
+      });
+      columns = saved.map(function (c) {
         // A saved label is in the language it was picked in.
         return makeColumn(c.id, c.lang === undefined || c.lang === lang ? c.label : '');
       });
+      return Promise.resolve();
+    }
+    // Resolves to the default columns; never rejects.
+    function loadDefaults() {
+      if (defaults) return Promise.resolve(defaults);
+      return fetch(VisotoApi.url(routeURL('/columns'), { iri: CFG.iri }), FACETS.fetchOptions({ headers: { Accept: 'application/json' } }))
+        .then(function (r) { if (!r.ok) throw vsHttpError(r.status); return r.json(); })
+        .then(function (resp) {
+          if (resp.error) throw new Error(resp.error);
+          defaults = resp.columns.length ? resp.columns : declared;
+          return defaults;
+        })
+        .catch(function (e) {
+          console.warn('property table columns:', e);
+          defaults = declared;
+          return defaults;
+        });
     }
     function saveColumns() {
       try {
@@ -65,8 +88,8 @@
       } catch (e) { console.warn('localStorage unavailable:', e); }
     }
     function isDefault() {
-      return columns.map(function (c) { return c.id; }).join('\n') ===
-        declared.map(function (c) { return c.id; }).join('\n');
+      return !!defaults && columns.map(function (c) { return c.id; }).join('\n') ===
+        defaults.map(function (c) { return c.id; }).join('\n');
     }
 
     // ---- state ----
@@ -459,6 +482,7 @@
       declared: declared,
       current: function () { return columns; },
       isDefault: isDefault,
+      defaults: loadDefaults,
       apply: function (picked) { // [{id, label}] in display order
         var before = columns;
         var filtered = selections();
@@ -477,8 +501,10 @@
       }
     });
 
-    loadColumns();
-    table.on('tableBuilt', load);
+    var tableBuilt = new Promise(function (resolve) { table.on('tableBuilt', resolve); });
+    busy = vsT('js.table.loading', 'Loading…');
+    renderStatus();
+    Promise.all([loadColumns(), tableBuilt]).then(load);
   }
 
   // The "Add or remove columns" dialog. It knows property lists and check boxes;
@@ -614,7 +640,7 @@
     });
     part('defaults').addEventListener('click', function () {
       tabler.Modal.getOrCreateInstance(modal).hide();
-      ctx.apply(ctx.declared);
+      ctx.defaults().then(ctx.apply);
     });
 
     return {

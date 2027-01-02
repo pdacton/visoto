@@ -37,7 +37,12 @@
   <div class="row row-deck row-cards">
     <div class="col-lg">
         <!-- A propertyTable: the user can add or remove columns, which suits a class
-             nobody wrote a template for. These three are only the starting point.
+             nobody wrote a template for. autoColumns picks the columns to start with
+             from the data; the three declared here show when that fails, and the
+             identifier is kept whenever the class has one.
+
+             max: up to 8 columns of 20000 rows took Fedlex and dblp over 26s, 5000
+             about 14s. Filters and the search still cover the whole class.
 
              visoto:identifier and visoto:modified are magic properties (see
              [rdf.magic_properties] in visoto.config), each an alternation across
@@ -63,7 +68,9 @@
             "id" "instances"
             "iri" .ResourceIRI
             "title" (t "card.instances" "Instances")
-            "icon" "circle-dot")
+            "icon" "circle-dot"
+            "autoColumns" true
+            "max" 5000)
         }}
     </div>
   </div>

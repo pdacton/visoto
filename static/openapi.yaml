@@ -466,6 +466,30 @@ paths:
               schema: { $ref: "#/components/schemas/PropertyList" }
         "400": { $ref: "#/components/responses/JSONError" }
 
+  /api/property-table/{id}/columns:
+    get:
+      tags: [Tables]
+      summary: Choose the columns a table starts with
+      description: |
+        Up to 8 columns for class `iri`, chosen from a sample of 1000 entities:
+        the identifier if there is one, then the most used properties. Names,
+        properties on fewer than half of the entities or with the same value
+        everywhere, and more than two dates are left out.
+      operationId: propertyTableColumns
+      parameters:
+        - $ref: "#/components/parameters/propertyTableId"
+        - $ref: "#/components/parameters/src"
+        - $ref: "#/components/parameters/classIri"
+        - $ref: "#/components/parameters/endpoint"
+        - $ref: "#/components/parameters/lang"
+      responses:
+        "200":
+          description: The columns in display order. Only `error` is set when the query failed or took over 5 seconds.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PropertyColumns" }
+        "400": { $ref: "#/components/responses/JSONError" }
+
   /api/property-table/{id}/values:
     get:
       tags: [Tables]
@@ -1803,6 +1827,18 @@ components:
               subjects: { type: integer, description: Entities carrying the property. }
               links: { type: boolean, description: Has values that are not literals. }
         sampled: { type: integer, description: Entities looked at. }
+        error: { type: string }
+
+    PropertyColumns:
+      type: object
+      properties:
+        columns:
+          type: array
+          items:
+            type: object
+            properties:
+              id: { type: string, description: "The column as `col` takes it: a property IRI, or `@var` for a column the page declares." }
+              label: { type: string, description: Absent for a declared column. }
         error: { type: string }
 
     FacetValues:
