@@ -54,6 +54,7 @@ aside.right-sidebar .chat-header .chat-model .dropdown-menu {
   top: calc(100% - 0.75rem);
   right: 0.5rem;
   left: auto;
+  z-index: var(--tblr-dropdown-zindex); /* Tabler 1.8 resets it: messages would cover the menu */
   max-width: calc(100% - 1rem);
   padding: var(--tblr-dropdown-padding-y) var(--tblr-dropdown-padding-x);
   color: var(--tblr-dropdown-color);
