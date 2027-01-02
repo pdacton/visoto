@@ -72,7 +72,7 @@ func (s *Server) ChatCall(ctx context.Context, name string, args map[string]any)
 	}
 	ctx, cancel := context.WithTimeout(ctx, chatToolTimeout)
 	defer cancel()
-	ctx = access.WithExternalAI(contextWithBaseURL(ctx, ""))
+	ctx = access.WithExternalAI(withCompact(contextWithBaseURL(ctx, "")))
 	res, err := c.CallTool(ctx, goMcp.CallToolRequest{Params: goMcp.CallToolParams{Name: name, Arguments: args}})
 	if err != nil {
 		return fmt.Sprintf("MCP tool call failed: %v", err), true

@@ -141,7 +141,7 @@ func (c *geminiConversation) turn(ctx context.Context) (turn, error) {
 		return turn{}, err
 	}
 	if len(resp.Candidates) == 0 {
-		return turn{}, providerError(CodeProvider, "gemini: no candidates in response")
+		return turn{}, providerError(CodeNoAnswer, "gemini: no candidates in response")
 	}
 	cand := resp.Candidates[0].Content
 	// The model turn goes back exactly as it came: its parts carry thought
@@ -194,12 +194,12 @@ func (c *geminiConversation) post(ctx context.Context, body geminiRequest) (gemi
 	req.Header.Set("X-Goog-Api-Key", c.p.key) // a header, so the key never sits in a URL
 	resp, err := geminiHTTP.Do(req)
 	if err != nil {
-		return geminiResponse{}, providerError(CodeProvider, "gemini: %v", err)
+		return geminiResponse{}, transportError("gemini", err)
 	}
 	defer resp.Body.Close()
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, geminiMaxBody))
 	if err != nil {
-		return geminiResponse{}, providerError(CodeProvider, "gemini: %v", err)
+		return geminiResponse{}, transportError("gemini", err)
 	}
 	if resp.StatusCode != http.StatusOK {
 		return geminiResponse{}, geminiError(resp.StatusCode, raw)
@@ -223,7 +223,7 @@ func (geminiAdapter) testKey(ctx context.Context, baseURL, key string) error {
 	req.Header.Set("X-Goog-Api-Key", key)
 	resp, err := geminiHTTP.Do(req)
 	if err != nil {
-		return providerError(CodeProvider, "gemini: %v", err)
+		return transportError("gemini", err)
 	}
 	defer resp.Body.Close()
 	raw, _ := io.ReadAll(io.LimitReader(resp.Body, geminiMaxBody))

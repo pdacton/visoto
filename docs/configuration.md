@@ -454,6 +454,23 @@ api_model = "claude-haiku-5-5"
 label     = "Claude Haiku — fast, cheap"
 ```
 
+#### Tiers
+
+How much work one question may cost follows from who pays; there is nothing to
+configure (`internal/chat/tier.go`). Both tiers search the whole endpoint with
+the same prompt.
+
+| | Basic | Full |
+|---|---|---|
+| Used for | non-premium `instance` models | `premium` models and users' own keys |
+| Model turns per question | 8 | 16 |
+| Prompt tokens per question | 60,000 | 250,000 |
+| Size of one tool result | 6 KB | 16 KB |
+| Earlier messages sent along | 6 | 12 |
+| Reasoning effort (Anthropic) | low | medium |
+
+`tests/otto/` measures answers, tokens and cost per model.
+
 > The chat sidebar shows a model picker as soon as a visitor can use more than
 > one model: non-premium `instance` models for everyone; premium ones and
 > every model of a `byo` provider they stored a key for in the commercial

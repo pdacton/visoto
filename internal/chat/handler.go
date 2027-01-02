@@ -125,7 +125,7 @@ func (h *handler) serve(c *gin.Context) {
 		if conv, err = h.begin(c, req, ch); err != nil {
 			return // begin answered
 		}
-		st = stepState{Model: ch.model.ID, Own: ch.own, Subject: subject, Notice: notice}
+		st = stepState{Model: ch.model.ID, Own: ch.own, Subject: subject, Notice: notice, Endpoint: h.endpoint(req.Endpoint).Slug}
 	} else {
 		st, err = h.sign.open(req.State, h.now())
 		// The model, whose key pays and the caller must still be what they were
@@ -155,23 +155,26 @@ func (h *handler) serve(c *gin.Context) {
 		}
 	}
 
-	// The last allowed step answers from what the tools found so far,
+	// The last step the tier allows answers from what the tools found so far,
 	// rather than ending in an error while the model still wants tools.
-	if st.Step == maxAgenticIterations-1 {
+	t := ch.tier()
+	last := t.spent(st)
+	if last {
 		conv.finalTurn()
 	}
-	r, err := step(ctx, conv, h.tools.ChatCall)
-	gate.Record(ctx, Usage{Model: ch.model.ID, Own: ch.own, Premium: ch.model.Premium, FirstStep: req.State == "", Input: r.usage.input, Output: r.usage.output})
+	r, err := step(ctx, conv, t.runner(h.tools, st.Endpoint), t.toolResult)
+	gate.Record(ctx, Usage{Model: ch.model.ID, Own: ch.own, Premium: ch.model.Premium, FirstStep: req.State == "", Input: r.usage.input, Cached: r.usage.cached, Output: r.usage.output})
 	st.Step++
 	st.In += r.usage.input
 	st.Out += r.usage.output
-	if err == nil && !r.done && st.Step >= maxAgenticIterations {
-		err = providerError(CodeProvider, "no final response within %d model turns", maxAgenticIterations)
+	st.Cached += r.usage.cached
+	if err == nil && !r.done && last {
+		err = providerError(CodeNoAnswer, "no final response after %d model turns", st.Step)
 	}
 	if err != nil || r.done {
 		log.Info("chat request",
 			slog.String("model", ch.model.ID), slog.Bool("ownKey", ch.own), slog.Int("steps", st.Step),
-			slog.Int("inputTokens", st.In), slog.Int("outputTokens", st.Out),
+			slog.Int("inputTokens", st.In), slog.Int("cachedTokens", st.Cached), slog.Int("outputTokens", st.Out),
 			slog.String("result", resultCode(err)))
 	}
 	if err != nil {
@@ -179,7 +182,7 @@ func (h *handler) serve(c *gin.Context) {
 		return
 	}
 	if r.done {
-		c.JSON(http.StatusOK, ChatResponse{Status: "done", Response: r.answer, Model: ch.model.ID, Key: keySource(ch.own), Notice: st.Notice})
+		c.JSON(http.StatusOK, ChatResponse{Status: "done", Response: linkAnswer(r.answer, h.endpoint(st.Endpoint)), Model: ch.model.ID, Key: keySource(ch.own), Notice: st.Notice})
 		return
 	}
 
@@ -192,11 +195,23 @@ func (h *handler) serve(c *gin.Context) {
 		}
 	}
 	log.Error("chat: cannot seal state", slog.String("error", err.Error()))
-	c.JSON(http.StatusInternalServerError, ChatResponse{Error: "Failed to generate response. Please try again."})
+	c.JSON(http.StatusInternalServerError, ChatResponse{Error: "Visoto could not continue this answer because of an internal error. Please ask again.", Code: "internal"})
 }
 
 func (h *handler) params(ch choice) startParams {
-	return startParams{baseURL: ch.provider.BaseURL, model: ch.model.APIModel, key: ch.key}
+	return startParams{baseURL: ch.provider.BaseURL, model: ch.model.APIModel, key: ch.key, effort: ch.tier().effort}
+}
+
+// endpoint is the configured endpoint with that slug, else the default one;
+// without any it is empty, never nil.
+func (h *handler) endpoint(slug string) *config.SparqlEndpoint {
+	if ep := h.app.GetEndpointBySlug(slug); ep != nil {
+		return ep
+	}
+	if ep := h.app.DefaultEndpoint(); ep != nil {
+		return ep
+	}
+	return &config.SparqlEndpoint{}
 }
 
 func keySource(own bool) string {
@@ -206,8 +221,9 @@ func keySource(own bool) string {
 	return "instance"
 }
 
-// begin starts a prompt: the system prompt from the request's endpoint and
-// resource data, the history, and the tools. On failure it has answered.
+// begin starts a prompt: the endpoint's system prompt, the history, the
+// question with the page it was asked on, and the tier's tools. On failure it
+// has answered.
 func (h *handler) begin(c *gin.Context, req ChatRequest, ch choice) (conversation, error) {
 	ad, ok := adapters[ch.provider.Adapter]
 	if !ok {
@@ -215,24 +231,14 @@ func (h *handler) begin(c *gin.Context, req ChatRequest, ch choice) (conversatio
 		c.JSON(http.StatusServiceUnavailable, ChatResponse{Error: "Chat service is not configured", Code: "not_configured"})
 		return nil, errors.New("no adapter")
 	}
-	ep := h.app.GetEndpointBySlug(req.Endpoint)
-	if ep == nil {
-		ep = h.app.DefaultEndpoint()
-	}
-	if ep != nil {
-		req.endpointName = ep.Name
-	}
-	dataJSON, err := marshalData(req.Data)
-	if err != nil {
-		c.JSON(http.StatusBadRequest, ChatResponse{Error: "Invalid request format"})
-		return nil, err
-	}
+	t := ch.tier()
 	p := h.params(ch)
-	p.system = buildSystemPrompt(req.AcceptLanguage, req.endpointName, dataJSON)
-	p.history = req.History
-	p.prompt = req.Message
+	p.system = SystemPrompt(h.endpoint(req.Endpoint))
+	p.history = trimHistory(req.History, t.history)
+	p.prompt = UserPrompt(req.Page, req.AcceptLanguage, h.now(), req.Message)
 	if ch.model.UsesTools() {
-		if p.tools, err = toolDecls(c.Request.Context(), h.tools); err != nil {
+		var err error
+		if p.tools, err = toolDecls(c.Request.Context(), h.tools, t); err != nil {
 			logger.Get().Error("chat: cannot list MCP tools", slog.String("error", err.Error()))
 			c.JSON(http.StatusServiceUnavailable, ChatResponse{Error: "Chat service is not configured", Code: "not_configured"})
 			return nil, err
@@ -284,12 +290,12 @@ func (h *handler) fail(c *gin.Context, ch choice, err error) {
 		if errors.As(err, &e) && e.RetryAfter != "" {
 			wait = e.RetryAfter
 		}
-		c.JSON(http.StatusTooManyRequests, ChatResponse{Error: "Rate limit reached. Please wait " + wait + " and try again.", Code: code})
+		c.JSON(http.StatusTooManyRequests, ChatResponse{Model: ch.model.ID, Error: "Rate limit reached. Please wait " + wait + " and try again.", Code: code})
 	case CodeRefused:
-		c.JSON(http.StatusUnprocessableEntity, ChatResponse{Error: "The model declined to answer this request.", Code: code})
+		c.JSON(http.StatusUnprocessableEntity, ChatResponse{Model: ch.model.ID, Error: "The model declined to answer this request.", Code: code})
 	case CodeInvalidKey, CodeNoModelAccess, CodeSpendingLimit:
 		if !ch.own {
-			c.JSON(http.StatusServiceUnavailable, ChatResponse{Error: "The chat is not available right now. Please try again later.", Code: "unavailable"})
+			c.JSON(http.StatusServiceUnavailable, ChatResponse{Model: ch.model.ID, Error: "The chat is not available right now. Please try again later.", Code: "unavailable"})
 			return
 		}
 		msg := map[string]string{
@@ -297,8 +303,16 @@ func (h *handler) fail(c *gin.Context, ch choice, err error) {
 			CodeNoModelAccess: "Your API key cannot use " + label + ". Check its permissions with the provider.",
 			CodeSpendingLimit: "Your account with the provider of " + label + " has no credit left.",
 		}[code]
-		c.JSON(http.StatusBadRequest, ChatResponse{Error: msg, Code: code})
+		c.JSON(http.StatusBadRequest, ChatResponse{Model: ch.model.ID, Error: msg, Code: code})
+	case CodeOverloaded:
+		c.JSON(http.StatusServiceUnavailable, ChatResponse{Model: ch.model.ID, Error: label + " is overloaded right now. Please try again in a few minutes.", Code: code})
+	case CodeTimeout:
+		c.JSON(http.StatusGatewayTimeout, ChatResponse{Model: ch.model.ID, Error: label + " took too long to answer. Please try again, or ask a simpler question.", Code: code})
+	case CodeUnreachable:
+		c.JSON(http.StatusBadGateway, ChatResponse{Model: ch.model.ID, Error: "Visoto cannot reach " + label + " right now. Please try again later.", Code: code})
+	case CodeNoAnswer:
+		c.JSON(http.StatusInternalServerError, ChatResponse{Model: ch.model.ID, Error: label + " did not come up with an answer. Try a more specific question.", Code: code})
 	default:
-		c.JSON(http.StatusInternalServerError, ChatResponse{Error: "Failed to generate response. Please try again.", Code: CodeProvider})
+		c.JSON(http.StatusBadGateway, ChatResponse{Model: ch.model.ID, Error: label + " reported an unexpected error. Please try again; if it keeps happening, rephrase the question or start a new conversation.", Code: CodeProvider})
 	}
 }

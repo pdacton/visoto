@@ -6,10 +6,22 @@
     <div class="collapse navbar-collapse" id="right-sidebar-menu">
       <div class="chat-container d-flex flex-column h-100">
         <!-- Chat header with clear button -->
-        <div class="chat-header p-3 border-bottom d-flex justify-content-between align-items-center">
-          <h3 class="mb-0">{{ t "chat.title" "Resource Assistant" }}</h3>
-          <div class="d-flex">
-            <a href="#" id="chat-clear" class="nav-link" data-bs-toggle="tooltip" data-bs-placement="bottom" aria-label="{{ t "chat.clearHistory" "Clear chat history" }}" data-bs-original-title="{{ t "chat.clearHistory" "Clear chat history" }}">
+        <div class="chat-header position-relative p-3 pe-2 border-bottom d-flex justify-content-between align-items-center">
+          <div class="chat-heading d-flex flex-wrap align-items-center">
+            <h3 class="mb-0">{{ t "topbar.assistant" "Otto, the assistant" }}</h3>
+            <!-- Model picker: filled by chat.js from the island below; hidden while
+                 only one model is usable. Which ones are usable is decided in the
+                 browser (accounts.js adds plan and own keys) and re-checked by the
+                 server. In a narrow panel it wraps below the title. -->
+            <div class="chat-model dropdown position-static text-end d-none" data-chat-model-picker>
+              <button type="button" id="chat-model" class="btn btn-ghost btn-sm mw-100" data-bs-toggle="dropdown" aria-expanded="false" title="{{ t "chat.model" "Model" }}">
+                <span class="visually-hidden">{{ t "chat.model" "Model" }}: </span><span class="text-truncate" data-chat-model-name></span>
+              </button>
+              <div class="dropdown-menu dropdown-menu-end" data-chat-model-menu></div>
+            </div>
+          </div>
+          <div class="d-flex flex-shrink-0">
+            <a href="#" id="chat-clear" class="nav-link" data-bs-toggle="tooltip" data-bs-placement="bottom" aria-label="{{ t "chat.clearHistory" "Delete conversation" }}" data-bs-original-title="{{ t "chat.clearHistory" "Delete conversation" }}">
               <i data-lucide="trash" aria-hidden="true"></i>
             </a>
             <a href="#" id="right-sidebar-close" class="nav-link" data-bs-toggle="tooltip" data-bs-placement="bottom" aria-label="{{ t "chat.closeSidebar" "Close sidebar" }}" data-bs-original-title="{{ t "chat.closeSidebar" "Close sidebar" }}">
@@ -18,25 +30,10 @@
           </div>
         </div>
 
-        <!-- Model picker: filled by chat.js from the island below; hidden while
-             only one model is usable. Which ones are usable is decided in the
-             browser (accounts.js adds plan and own keys) and re-checked by the server. -->
-        <div class="chat-model px-3 pt-2 d-none" data-chat-model-picker>
-          <label class="form-label small text-muted mb-1" for="chat-model">{{ t "chat.model" "Model" }}</label>
-          <select id="chat-model" class="form-select form-select-sm"></select>
-        </div>
         <template id="chat-models-config">{{ toJSON chatModels }}</template>
 
-        <!-- Messages area (scrollable) -->
-        <div id="chat-messages" class="flex-grow-1 overflow-auto p-3">
-          <!-- Initial state: loading -->
-          <div id="chat-initial" class="text-muted text-center mt-5">
-            <div class="spinner-border spinner-border-sm mb-2" role="status">
-              <span class="visually-hidden">{{ t "graphs.loading" "Loading..." }}</span>
-            </div>
-            <p>{{ t "chat.analyzing" "Analyzing resource..." }}</p>
-          </div>
-        </div>
+        <!-- Messages, filled by chat.js; the resource shown goes along with a question -->
+        <div id="chat-messages" class="flex-grow-1 overflow-auto p-3" data-resource-iri="{{ .ResourceIRI }}" aria-live="polite"></div>
 
         <!-- Input area (fixed at bottom) -->
         <div class="chat-input p-3 border-top">
@@ -44,7 +41,7 @@
             <div class="input-group">
               <input type="text" id="chat-input" class="form-control"
                      placeholder="{{ t "chat.inputPlaceholder" "Ask a question..." }}" autocomplete="off">
-              <button type="submit" class="btn btn-primary" id="chat-send">
+              <button type="submit" class="btn btn-primary" id="chat-send" aria-label="{{ t "chat.send" "Send" }}">
                 <i data-lucide="send"></i>
               </button>
             </div>
@@ -56,4 +53,6 @@
       </div>
     </div>
   </div>
+  <!-- Starts chat.js as soon as the panel above is parsed -->
+  <vs-chat-start hidden></vs-chat-start>
 </aside>

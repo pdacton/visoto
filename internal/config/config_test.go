@@ -444,7 +444,7 @@ func hasSuffix(s, suffix string) bool {
 
 // TestSparqlEndpointJSONOmitsCredentials guards a real leak path: this struct
 // reaches templates as TemplateData.SparqlEndpoints, which the footer's
-// raw-data dump and the chat resource-data embed serialise wholesale into the
+// raw-data dump serialises wholesale into the
 // HTML of every page. Without json:"-" on the credential fields and the URL,
 // encoding/json exports them by Go field name and publishes them to every
 // visitor — the URL of a Docker-private endpoint included.

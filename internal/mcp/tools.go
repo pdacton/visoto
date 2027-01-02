@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/url"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -159,8 +160,11 @@ func (tc *toolContext) run(ctx context.Context, query, endpoint string, resolveL
 
 // --- helper: marshal toolResult to mcp text result ---
 
-func toMCPResult(r toolResult) (*goMcp.CallToolResult, error) {
-	data, err := json.MarshalIndent(r, "", "  ")
+func toMCPResult(ctx context.Context, r toolResult) (*goMcp.CallToolResult, error) {
+	if compact(ctx) {
+		return compactResult(r), nil
+	}
+	data, err := json.Marshal(r)
 	if err != nil {
 		return goMcp.NewToolResultErrorf("failed to marshal result: %v", err), nil
 	}
@@ -286,6 +290,9 @@ func (tc *toolContext) handleCheckEndpoint(ctx context.Context, request goMcp.Ca
 	return goMcp.NewToolResultText(string(data)), nil
 }
 
+// finalLimit is the LIMIT of a whole query, not of a subselect.
+var finalLimit = regexp.MustCompile(`(?i)\bLIMIT\s+(\d+)\s*$`)
+
 // handleRunSPARQLQuery executes a raw SPARQL SELECT query.
 func (tc *toolContext) handleRunSPARQLQuery(ctx context.Context, request goMcp.CallToolRequest) (*goMcp.CallToolResult, error) {
 	query := getStringParam(request, "query")
@@ -295,8 +302,23 @@ func (tc *toolContext) handleRunSPARQLQuery(ctx context.Context, request goMcp.C
 	endpoint := getStringParam(request, "endpoint")
 	resolveLabels := getBoolParam(request, "resolve_labels", false)
 
+	if compact(ctx) {
+		res := tc.query(ctx, query, endpoint, resolveLabels)
+		if res.Error != "" {
+			return tc.failed(res), nil
+		}
+		out := tc.compactTable(res)
+		if m := finalLimit.FindStringSubmatch(query); m != nil && m[1] == strconv.Itoa(len(res.Bindings)) {
+			out += "The LIMIT was reached: more rows may exist, also ones tied with the last."
+		}
+		if len(res.Bindings) == 0 {
+			out += "No rows: check IRIs, literal types and languages against describe, or drop a FILTER."
+		}
+		return goMcp.NewToolResultText(out), nil
+	}
 	r := tc.run(ctx, query, endpoint, resolveLabels)
-	return toMCPResult(r)
+	r.QueryExecuted = "" // the caller just sent it
+	return toMCPResult(ctx, r)
 }
 
 // handleDiscoverClasses lists distinct RDF types in the endpoint, optionally
@@ -312,7 +334,7 @@ func (tc *toolContext) handleDiscoverClasses(ctx context.Context, request goMcp.
 			return bad, nil
 		}
 		r := tc.run(ctx, fmt.Sprintf(queryDiscoverClassesInGraph, graphTerm, limit), endpoint, false)
-		return toMCPResult(r)
+		return toMCPResult(ctx, r)
 	}
 
 	// A store-wide GROUP BY over every rdf:type triple times out on large
@@ -320,11 +342,11 @@ func (tc *toolContext) handleDiscoverClasses(ctx context.Context, request goMcp.
 	// graph is fast. On GraphDB, fan out per graph and add the counts up.
 	graphs := tc.run(ctx, fmt.Sprintf(queryListNamedGraphsGraphDB, 1000), endpoint, false)
 	if graphs.Error == "" && graphs.RowCount > 0 {
-		return toMCPResult(tc.discoverClassesPerGraph(ctx, graphs, endpoint, limit))
+		return toMCPResult(ctx, tc.discoverClassesPerGraph(ctx, graphs, endpoint, limit))
 	}
 
 	r := tc.run(ctx, fmt.Sprintf(queryDiscoverClasses, limit), endpoint, false)
-	return toMCPResult(r)
+	return toMCPResult(ctx, r)
 }
 
 // discoverClassesPerGraphConcurrency caps the per-graph fan-out: each query
@@ -440,7 +462,7 @@ func (tc *toolContext) handleDiscoverProperties(ctx context.Context, request goM
 
 	query := fmt.Sprintf(queryDiscoverProperties, limit)
 	r := tc.run(ctx, query, endpoint, false)
-	return toMCPResult(r)
+	return toMCPResult(ctx, r)
 }
 
 // handleGetResource returns all triples for a given IRI.
@@ -458,32 +480,7 @@ func (tc *toolContext) handleGetResource(ctx context.Context, request goMcp.Call
 	query := fmt.Sprintf(queryGetResource, term)
 	r := tc.run(ctx, query, endpoint, true)
 	r.VisotoLink = tc.visotoLink(ctx, iri, r.EndpointUsed)
-	return toMCPResult(r)
-}
-
-// handleSearchByLabel searches resources by label text.
-func (tc *toolContext) handleSearchByLabel(ctx context.Context, request goMcp.CallToolRequest) (*goMcp.CallToolResult, error) {
-	text := getStringParam(request, "text")
-	if text == "" {
-		return goMcp.NewToolResultError("parameter 'text' is required"), nil
-	}
-	typeFilter := getStringParam(request, "type_filter")
-	endpoint := getStringParam(request, "endpoint")
-	limit := getIntParam(request, "limit", 50)
-
-	var query string
-	if typeFilter != "" {
-		typeTerm, bad := iriArg("type_filter", typeFilter)
-		if bad != nil {
-			return bad, nil
-		}
-		query = fmt.Sprintf(querySearchByLabelWithType, sparql.StringLiteral(text), typeTerm, limit)
-	} else {
-		query = fmt.Sprintf(querySearchByLabel, sparql.StringLiteral(text), limit)
-	}
-
-	r := tc.run(ctx, query, endpoint, false)
-	return toMCPResult(r)
+	return toMCPResult(ctx, r)
 }
 
 // handleListNamedGraphs lists the named graphs in the endpoint. It tries
@@ -506,7 +503,7 @@ func (tc *toolContext) handleListNamedGraphs(ctx context.Context, request goMcp.
 	if r.Error == "" && r.RowCount == limit {
 		r.Hints = append(r.Hints, fmt.Sprintf("Result may be truncated at limit=%d — raise the limit parameter to see more graphs.", limit))
 	}
-	return toMCPResult(r)
+	return toMCPResult(ctx, r)
 }
 
 // addTripleEstimates enriches each graph row with an approximate triple count
@@ -562,7 +559,7 @@ func (tc *toolContext) handleCountInstances(ctx context.Context, request goMcp.C
 	endpoint := getStringParam(request, "endpoint")
 
 	if r, ok := tc.countInstancesFromSnapshot(ctx, classIRI, endpoint); ok {
-		return toMCPResult(r)
+		return toMCPResult(ctx, r)
 	}
 
 	var query string
@@ -577,5 +574,5 @@ func (tc *toolContext) handleCountInstances(ctx context.Context, request goMcp.C
 	}
 
 	r := tc.run(ctx, query, endpoint, false)
-	return toMCPResult(r)
+	return toMCPResult(ctx, r)
 }

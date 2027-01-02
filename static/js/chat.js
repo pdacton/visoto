@@ -1,13 +1,19 @@
-// Chat functionality for the right sidebar AI assistant
+// Otto, the assistant in the right sidebar. It is on every page: the server
+// searches the whole active endpoint, and gets the page the visitor is on only
+// as context for "this". One conversation per endpoint, kept in localStorage,
+// goes along from page to page.
 
 (function() {
   'use strict';
 
-  let resourceData = null;
   let chatHistory = [];
+  const MAX_KEPT = 50;    // messages kept in the browser
   let isProcessing = false;
   let models = [];        // every configured model (#chat-models-config)
   let access = {};        // what this visitor may use: { premium, keys } (accounts.js)
+  // The last known access, so the picker is there from the first paint of the
+  // next page. Only a hint: accounts.js corrects it, the server checks it.
+  const ACCESS_KEY = 'visoto-chat-access';
   let selectedModel = ''; // the chosen model's id
 
   // accounts.js (commercial edition) passes the visitor's plan and stored
@@ -15,36 +21,11 @@
   window.VisotoChat = {
     setAccess: function (a) {
       access = a || {};
+      try { sessionStorage.setItem(ACCESS_KEY, JSON.stringify(access)); } catch (e) { /* private mode */ }
       renderModelPicker();
     }
   };
 
-  // Initialize chat when DOM is ready
-  document.addEventListener('DOMContentLoaded', function() {
-    // Only initialize if we have resource data
-    const dataElement = document.getElementById('resource-data');
-    if (!dataElement) {
-      // No resource page, show a message
-      showNoResourceMessage();
-      return;
-    }
-
-    try {
-      // The data is double-JSON-encoded, so we need to parse twice
-      let rawData = JSON.parse(dataElement.textContent);
-      // If it's a string, parse it again
-      if (typeof rawData === 'string') {
-        rawData = JSON.parse(rawData);
-      }
-      resourceData = rawData;
-    } catch (e) {
-      console.error('Failed to parse resource data:', e);
-      showNoResourceMessage();
-      return;
-    }
-
-    initializeChat();
-  });
 
   function initializeChat() {
     const chatForm = document.getElementById('chat-form');
@@ -61,29 +42,13 @@
     // Load chat history from localStorage
     loadChatHistory();
 
-    // If we have history, render it
     if (chatHistory.length > 0) {
       renderHistory();
     } else {
-      // Only trigger auto-summary if the sidebar is currently open
-      if (localStorage.getItem('rightSidebarOpen') === 'true') {
-        generateAutoSummary();
-      } else {
-        // Defer auto-summary until the sidebar is opened for the first time
-        const toggle = document.getElementById('right-sidebar-toggle');
-        if (toggle) {
-          toggle.addEventListener('click', function onFirstOpen() {
-            toggle.removeEventListener('click', onFirstOpen);
-            // Small delay to let the sidebar finish opening
-            setTimeout(function() {
-              if (chatHistory.length === 0 && !isProcessing) {
-                generateAutoSummary();
-              }
-            }, 300);
-          });
-        }
-      }
+      showWelcome();
     }
+
+    keepAtEnd(chatMessages);
 
     // Handle form submission
     chatForm.addEventListener('submit', function(e) {
@@ -97,10 +62,9 @@
 
     // Handle clear button
     if (clearButton) {
-      clearButton.addEventListener('click', function() {
-        if (confirm('Clear all chat history for this resource?')) {
-          clearChatHistory();
-        }
+      clearButton.addEventListener('click', function(e) {
+        e.preventDefault();
+        if (confirm(vsT('js.chat.confirmClear', 'Delete this conversation?'))) clearChatHistory();
       });
     }
   }
@@ -115,17 +79,7 @@
       console.error('chat: bad model list', e);
       models = [];
     }
-    if (window.visotoChatAccess) access = window.visotoChatAccess;
-    const select = document.getElementById('chat-model');
-    if (select) {
-      select.addEventListener('change', function () {
-        if (select.value === selectedModel) return;
-        selectedModel = select.value;
-        localStorage.setItem(VisotoChatModels.STORAGE_KEY, selectedModel);
-        // A new model starts a new conversation: providers do not share history (AG-11).
-        clearChatHistory();
-      });
-    }
+    try { access = JSON.parse(sessionStorage.getItem(ACCESS_KEY)) || {}; } catch (e) { access = {}; }
     renderModelPicker();
   }
 
@@ -133,17 +87,29 @@
     const list = VisotoChatModels.usable(models, access);
     selectedModel = VisotoChatModels.choose(models, access, localStorage.getItem(VisotoChatModels.STORAGE_KEY));
     const wrap = document.querySelector('[data-chat-model-picker]');
-    const select = document.getElementById('chat-model');
-    if (!wrap || !select) return;
-    select.textContent = '';
-    list.forEach(m => {
-      const opt = document.createElement('option');
-      opt.value = m.id;
-      opt.textContent = m.label || m.id;
-      opt.selected = m.id === selectedModel;
-      select.appendChild(opt);
-    });
+    if (!wrap) return;
+    wrap.querySelector('[data-chat-model-name]').textContent = modelLabel(selectedModel);
+    wrap.querySelector('[data-chat-model-menu]').replaceChildren(...list.map(m => {
+      const item = document.createElement('button');
+      item.type = 'button';
+      item.className = 'dropdown-item';
+      item.textContent = m.label || m.id;
+      if (m.id === selectedModel) {
+        item.classList.add('active');
+        item.setAttribute('aria-current', 'true');
+      }
+      item.addEventListener('click', () => chooseModel(m.id));
+      return item;
+    }));
     wrap.classList.toggle('d-none', list.length < 2);
+  }
+
+  function chooseModel(id) {
+    if (id === selectedModel) return;
+    localStorage.setItem(VisotoChatModels.STORAGE_KEY, id);
+    renderModelPicker();
+    // A new model starts a new conversation: providers do not share history (AG-11).
+    clearChatHistory();
   }
 
   function modelLabel(id) {
@@ -166,32 +132,64 @@
   }
 
   function saveChatHistory() {
-    const key = getChatStorageKey();
-    const data = {
-      resourceIRI: resourceData.ResourceIRI,
-      messages: chatHistory.slice(-50), // Keep last 50 messages
-      timestamp: new Date().toISOString()
-    };
-    localStorage.setItem(key, JSON.stringify(data));
+    try {
+      localStorage.setItem(getChatStorageKey(), JSON.stringify({ messages: chatHistory.slice(-MAX_KEPT) }));
+    } catch (e) {
+      console.warn('chat: cannot store the conversation', e);
+    }
+  }
+
+  function endpointSlug() {
+    return (typeof activeEndpointSlug === 'function') ? activeEndpointSlug() : '';
   }
 
   function getChatStorageKey() {
-    // Create a safe key from the resource IRI
-    const iri = resourceData.ResourceIRI;
-    return `chat_history_${btoa(iri).replace(/[^a-zA-Z0-9]/g, '_')}`;
+    return 'visoto-otto-' + endpointSlug();
   }
 
   function clearChatHistory() {
     chatHistory = [];
-    const key = getChatStorageKey();
-    localStorage.removeItem(key);
+    localStorage.removeItem(getChatStorageKey());
+    document.getElementById('chat-messages').textContent = '';
+    showWelcome();
+  }
 
-    // Clear UI
+  // Where the visitor is: "this" in a question means it.
+  function currentPage() {
+    const heading = document.querySelector('.page-header h1');
+    return {
+      path: window.location.pathname,
+      title: heading ? heading.textContent.trim().slice(0, 200) : '',
+      iri: document.getElementById('chat-messages').dataset.resourceIri || ''
+    };
+  }
+
+  // An empty conversation offers questions to click. Nothing is sent to a
+  // model before the visitor asks.
+  function showWelcome() {
     const chatMessages = document.getElementById('chat-messages');
-    chatMessages.innerHTML = '';
-
-    // Regenerate summary
-    generateAutoSummary();
+    const intro = document.createElement('p');
+    intro.className = 'text-secondary';
+    intro.textContent = vsT('js.chat.intro', 'Ask me anything about the data here, or about how to use Visoto.');
+    const list = document.createElement('div');
+    list.className = 'd-grid gap-2';
+    const starters = currentPage().iri
+      ? [vsT('js.chat.starter.summary', 'Summarise this page in two sentences.'),
+         vsT('js.chat.starter.related', 'What is this connected to?')]
+      : [vsT('js.chat.starter.data', 'What data can I find here?')];
+    starters.push(vsT('js.chat.starter.help', 'What can I do with Visoto?'));
+    starters.forEach(text => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'btn btn-outline-primary btn-sm text-wrap text-start';
+      button.textContent = text;
+      button.addEventListener('click', () => sendMessage(text));
+      list.appendChild(button);
+    });
+    const wrap = document.createElement('div');
+    wrap.id = 'chat-initial';
+    wrap.append(intro, list);
+    chatMessages.appendChild(wrap);
   }
 
   function renderHistory() {
@@ -210,21 +208,12 @@
     scrollToBottom();
   }
 
-  function generateAutoSummary() {
-    const summaryMessage = 'Please provide a 2-sentence summary of this resource.';
-    sendMessage(summaryMessage, true);
-  }
-
-  function sendMessage(message, isAutoSummary = false) {
+  function sendMessage(message) {
     if (isProcessing) return;
 
     isProcessing = true;
-
-    // Add user message to UI (unless it's auto-summary)
-    if (!isAutoSummary) {
-      addUserMessage(message);
-      chatHistory.push({ role: 'user', content: message });
-    }
+    const earlier = chatHistory.slice();
+    addUserMessage(message);
 
     // Show loading indicator
     showLoadingIndicator();
@@ -235,20 +224,12 @@
     if (chatInput) chatInput.disabled = true;
     if (chatSend) chatSend.disabled = true;
 
-    // Get accept language from browser
-    const acceptLanguage = navigator.language || 'en';
-
-    // The active endpoint's slug; the server resolves it (empty → default).
-    const selectedSlug = (typeof activeEndpointSlug === 'function') ? activeEndpointSlug() : '';
-
-    // Prepare request
     const requestData = {
-      resourceIRI: resourceData.ResourceIRI,
+      page: currentPage(),
       message: message,
-      history: chatHistory,
-      data: resourceData.QueryResults || {},
-      acceptLanguage: acceptLanguage,
-      endpoint: selectedSlug,
+      history: earlier,
+      acceptLanguage: document.documentElement.lang || navigator.language || 'en',
+      endpoint: endpointSlug(),
       model: selectedModel
     };
 
@@ -264,17 +245,15 @@
       } else {
         addAssistantMessage(data.response);
         addAnswerMeta(data);
-        chatHistory.push({ role: 'assistant', content: data.response });
+        // Both at once: a question that failed is not part of the conversation.
+        chatHistory.push({ role: 'user', content: message }, { role: 'assistant', content: data.response });
         saveChatHistory();
       }
     })
     .catch(error => {
       console.error('Chat API error:', error);
       hideLoadingIndicator();
-      // Don't show error if it's the configuration error (already shown)
-      if (error.message !== 'Service not configured') {
-        addErrorMessage('Failed to connect to chat service. Please try again.');
-      }
+      addErrorMessage(vsT('js.chat.error.unavailable', 'The chat is not available right now. Please try again later.'));
     })
     .finally(() => {
       isProcessing = false;
@@ -290,14 +269,10 @@
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body)
     }).then(response => {
-      // Service unavailable: no model configured.
-      if (response.status === 503) {
-        hideLoadingIndicator();
-        showConfigurationMessage();
-        return Promise.reject(new Error('Service not configured'));
-      }
-      return response.json();
-    });
+      // A failure carries a code in its body, which says more than the status.
+      // Without a JSON body the answer came from a proxy, not from Visoto.
+      return response.json().catch(() => ({ error: 'HTTP ' + response.status, code: 'unavailable' }));
+    }, () => ({ error: 'offline', code: 'offline' })); // no answer from Visoto at all
   }
 
   function runPrompt(body) {
@@ -310,18 +285,29 @@
     });
   }
 
-  // One line per tool the model ran, under the spinner (AG-38).
+  // One line per step under the spinner (AG-38), in the visitor's words.
   function showProgress(tools) {
     const loading = document.getElementById('chat-loading');
     if (!loading) return;
     const bubble = loading.querySelector('.chat-bubble') || loading;
-    tools.forEach(name => {
+    new Set(tools.map(progressText)).forEach(text => {
       const line = document.createElement('div');
-      line.className = 'small text-muted chat-progress';
-      line.textContent = vsT('js.chat.progress', 'Using {tool}…').replace('{tool}', String(name).replace(/_/g, ' '));
+      line.className = 'small text-secondary chat-progress';
+      line.textContent = text;
       bubble.appendChild(line);
     });
     scrollToBottom();
+  }
+
+  function progressText(tool) {
+    switch (tool) {
+      case 'search_by_label': return vsT('js.chat.step.search', 'Searching by name…');
+      case 'find_datasets': return vsT('js.chat.step.datasets', 'Looking for matching data…');
+      case 'describe': return vsT('js.chat.step.describe', 'Reading what the data describes…');
+      case 'run_sparql_query': return vsT('js.chat.step.query', 'Querying the data…');
+      case 'visoto_help': return vsT('js.chat.step.help', 'Looking it up in the Visoto help…');
+      default: return vsT('js.chat.step.other', 'Exploring the data source…');
+    }
   }
 
   // Which model answered, whose key paid, and why another model answered
@@ -371,9 +357,17 @@
       case 'no_model_access': text = vsT('js.chat.error.noModelAccess', 'Your API key cannot use {model}. Check its permissions with the provider.'); break;
       case 'spending_limit': text = vsT('js.chat.error.spendingLimit', 'Your account with the provider of {model} has no credit left.'); break;
       case 'unavailable': text = vsT('js.chat.error.unavailable', 'The chat is not available right now. Please try again later.'); break;
+      case 'overloaded': text = vsT('js.chat.error.overloaded', '{model} is overloaded right now. Please try again in a few minutes.'); break;
+      case 'timeout': text = vsT('js.chat.error.timeout', '{model} took too long to answer. Please try again, or ask a simpler question.'); break;
+      case 'unreachable': text = vsT('js.chat.error.unreachable', 'Visoto cannot reach {model} right now. Please try again later.'); break;
+      case 'no_answer': text = vsT('js.chat.error.noAnswer', '{model} did not come up with an answer. Try a more specific question.'); break;
+      case 'provider_error': text = vsT('js.chat.error.provider', '{model} reported an unexpected error. Please try again; if it keeps happening, rephrase the question or start a new conversation.'); break;
+      case 'offline': text = vsT('js.chat.error.offline', 'No connection to Visoto. Check your internet connection and try again.'); break;
+      case 'internal': text = vsT('js.chat.error.internal', 'Visoto could not continue this answer because of an internal error. Please ask again.'); break;
+      case 'not_configured': text = vsT('js.chat.notConfigured', 'No AI model is set up on this server. An administrator can add one in visoto.config, section [ai].'); break;
       default: return data.error;
     }
-    return text.replace('{model}', modelLabel(selectedModel));
+    return text.replace('{model}', modelLabel(data.model || selectedModel));
   }
 
   function addUserMessage(content) {
@@ -388,71 +382,8 @@
     const chatMessages = document.getElementById('chat-messages');
     const errorDiv = document.createElement('div');
     errorDiv.className = 'alert alert-danger mb-3';
-    errorDiv.innerHTML = `<strong>Error:</strong> ${escapeHtml(content)}`;
+    errorDiv.textContent = content;
     chatMessages.appendChild(errorDiv);
-    scrollToBottom();
-  }
-
-  function showNoResourceMessage() {
-    const chatMessages = document.getElementById('chat-messages');
-    if (!chatMessages) return;
-
-    // Remove initial placeholder if present
-    const initial = document.getElementById('chat-initial');
-    if (initial) {
-      initial.remove();
-    }
-
-    const infoDiv = document.createElement('div');
-    infoDiv.className = 'alert alert-info mb-3';
-    infoDiv.innerHTML = `
-      <h4 class="alert-heading"><i data-lucide="info" class="me-2"></i>${vsT('js.chat.title', 'Resource Assistant')}</h4>
-      <p>${vsT('js.chat.intro', 'The chat assistant helps you understand RDF resources.')}</p>
-      <p class="mb-0">${vsT('js.chat.noResource', 'Navigate to a resource page to start chatting!')}</p>
-    `;
-    chatMessages.appendChild(infoDiv);
-
-    // Re-initialize lucide icons
-    if (typeof lucide !== 'undefined') {
-      lucide.createIcons();
-    }
-
-    scrollToBottom();
-  }
-
-  function showConfigurationMessage() {
-    const chatMessages = document.getElementById('chat-messages');
-
-    // Remove initial placeholder if present
-    const initial = document.getElementById('chat-initial');
-    if (initial) {
-      initial.remove();
-    }
-
-    const configDiv = document.createElement('div');
-    configDiv.className = 'alert alert-warning mb-3';
-    configDiv.innerHTML = `
-      <h4 class="alert-heading"><i data-lucide="circle-alert" class="me-2"></i>Chat Not Configured</h4>
-      <p>The AI chat assistant requires a Google Gemini API key to function.</p>
-      <hr>
-      <p class="mb-2"><strong>To enable the chat:</strong></p>
-      <ol class="mb-3">
-        <li>Visit <a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener">Google AI Studio</a></li>
-        <li>Generate a free Gemini API key</li>
-        <li>Add the key to <code>visoto.config</code>:
-          <pre class="mt-2 mb-0"><code>gemini_api_key = "YOUR_API_KEY_HERE"</code></pre>
-        </li>
-        <li>Restart the server</li>
-      </ol>
-      <p class="mb-0 text-muted small">The API key is stored securely on the server and never exposed to the browser.</p>
-    `;
-    chatMessages.appendChild(configDiv);
-
-    // Re-initialize lucide icons for the new alert icon
-    if (typeof lucide !== 'undefined') {
-      lucide.createIcons();
-    }
-
     scrollToBottom();
   }
 
@@ -476,6 +407,7 @@
 
     messageDiv.appendChild(bubbleDiv);
     chatMessages.appendChild(messageDiv);
+    sizes.observe(messageDiv);
 
     if (shouldScroll) {
       scrollToBottom();
@@ -483,8 +415,7 @@
   }
 
   function showLoadingIndicator() {
-    // The "Thinking…" bubble takes over from the initial placeholder, so
-    // there is never a second spinner while a prompt runs.
+    // The "Thinking…" bubble takes over from the starter questions.
     document.getElementById('chat-initial')?.remove();
     const chatMessages = document.getElementById('chat-messages');
     const loadingDiv = document.createElement('div');
@@ -493,11 +424,11 @@
     loadingDiv.innerHTML = `
       <div class="chat-bubble assistant">
         <div class="spinner-border spinner-border-sm me-2" role="status">
-          <span class="visually-hidden">Loading...</span>
         </div>
-        <span class="text-muted">Thinking...</span>
+        <span class="text-secondary"></span>
       </div>
     `;
+    loadingDiv.querySelector('span').textContent = vsT('js.chat.thinking', 'Thinking…');
     chatMessages.appendChild(loadingDiv);
     scrollToBottom();
   }
@@ -507,14 +438,25 @@
     if (loading) {
       loading.remove();
     }
-    // Also remove the initial "Analyzing resource..." placeholder if still present
-    const initial = document.getElementById('chat-initial');
-    if (initial) {
-      initial.remove();
-    }
+  }
+
+  // The area shrinks and messages re-wrap after the first paint (icons, model
+  // picker, fonts) and when the panel is resized; a reader at the last message
+  // stays there. Only scrolling up lets go of the end.
+  let atEnd = false;
+  let lastTop = 0;
+  const sizes = new ResizeObserver(() => { if (atEnd) scrollToBottom(); });
+  function keepAtEnd(box) {
+    box.addEventListener('scroll', () => {
+      if (box.scrollTop + box.clientHeight >= box.scrollHeight - 2) atEnd = true;
+      else if (box.scrollTop < lastTop) atEnd = false;
+      lastTop = box.scrollTop;
+    }, { passive: true });
+    sizes.observe(box);
   }
 
   function scrollToBottom() {
+    atEnd = true;
     const chatMessages = document.getElementById('chat-messages');
     if (chatMessages) {
       chatMessages.scrollTop = chatMessages.scrollHeight;
@@ -526,10 +468,10 @@
     return window.VisotoChatMarkdown.render(text, window.location.origin);
   }
 
-  function escapeHtml(text) {
-    const div = document.createElement('div');
-    div.textContent = text;
-    return div.innerHTML;
-  }
+  // <vs-chat-start> closes the panel's markup, so the conversation is in place
+  // before the browser first paints the page (see base.html).
+  customElements.define('vs-chat-start', class extends HTMLElement {
+    connectedCallback() { initializeChat(); }
+  });
 
 })();
