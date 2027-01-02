@@ -121,12 +121,13 @@ func topLanguage(acceptLanguage string) string {
 // used inside a larger property path. Keys are applied longest-first and matched
 // with a trailing word boundary so one key never partially matches another token.
 // "dispLang" is reserved for the built-in language substitution.
-func (p *Preprocessor) expandMagicProperties(query string) string {
-	if len(p.config.MagicProperties) == 0 || !strings.Contains(query, "visoto:") {
+func (p *Preprocessor) expandMagicProperties(query, endpointURL string) string {
+	magic := p.magicFor(endpointURL)
+	if len(magic) == 0 || !strings.Contains(query, "visoto:") {
 		return query
 	}
-	keys := make([]string, 0, len(p.config.MagicProperties))
-	for k := range p.config.MagicProperties {
+	keys := make([]string, 0, len(magic))
+	for k := range magic {
 		if k == "dispLang" {
 			continue
 		}
@@ -140,9 +141,17 @@ func (p *Preprocessor) expandMagicProperties(query string) string {
 	})
 	for _, k := range keys {
 		re := regexp.MustCompile(`visoto:` + regexp.QuoteMeta(k) + `\b`)
-		query = re.ReplaceAllString(query, "("+p.config.MagicProperties[k]+")")
+		query = re.ReplaceAllString(query, "("+magic[k]+")")
 	}
 	return query
+}
+
+// magicFor returns the magic properties in effect for endpointURL.
+func (p *Preprocessor) magicFor(endpointURL string) map[string]string {
+	if magic, ok := p.config.EndpointMagicProperties[endpointURL]; ok {
+		return magic
+	}
+	return p.config.MagicProperties
 }
 
 // prefixesFor returns the prefix declarations in effect for endpointURL: the
@@ -164,7 +173,7 @@ func (p *Preprocessor) prefixesFor(endpointURL string) []config.Prefix {
 func (p *Preprocessor) finalizeQuery(query string, acceptLanguage string, endpointURL string) string {
 	lang := topLanguage(acceptLanguage)
 	query = strings.ReplaceAll(query, "visoto:dispLang", fmt.Sprintf("%q", lang))
-	query = p.expandMagicProperties(query)
+	query = p.expandMagicProperties(query, endpointURL)
 	declaredPrefixes := extractDeclaredPrefixes(query)
 	usedPrefixes := extractUsedPrefixes(query)
 	prefixBlock := buildNeededPrefixBlock(p.prefixesFor(endpointURL), usedPrefixes, declaredPrefixes)

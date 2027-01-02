@@ -64,7 +64,7 @@ func propertyTableRequest(c *gin.Context) (req proptable.Request, freeText bool,
 	if req.Class, err = sparql.ParseIRI(c.Query("iri")); err != nil {
 		return req, false, err
 	}
-	req.LabelPath = labelPath()
+	req.LabelPath = labelPath(c)
 	req.Term = strings.TrimSpace(c.Query("q"))
 	req.Max = defaultMaxWorkingSet
 	if m, mErr := strconv.Atoi(c.Query("max")); mErr == nil && m > 0 && m < req.Max {
