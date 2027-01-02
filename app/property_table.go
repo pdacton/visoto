@@ -236,7 +236,7 @@ const autoColumnsTimeout = 5 * time.Second
 // autoColumn is one chosen column; ID is what ?col= takes.
 type autoColumn struct {
 	ID    string `json:"id"`
-	Label string `json:"label,omitempty"` // empty for a declared column
+	Label string `json:"label"`
 }
 
 // propertyColumnsHandler serves GET /api/property-table/:id/columns — the columns
@@ -274,17 +274,9 @@ func propertyColumnsHandler(c *gin.Context) {
 			Subjects: subjects, Min: b["min"].Value, Max: b["max"].Value})
 	}
 	prefixes := cfg.PrefixesFor(activeEndpointURL(c))
-	// The page's own identifier column covers every spelling of it at once.
-	const identifierVar = "identifier"
-	identifiers := map[string]bool{}
-	if spec, ok := findColumn(c.Query("src"), c.Param("id"), identifierVar); ok && spec.Path != "" {
-		identifiers = alternativeIRIs(cfg.RDF.MagicProperties[identifierVar], prefixes)
-	}
-	picked, identifier := proptable.AutoColumns(stats, alternativeIRIs(labelPath(), prefixes), identifiers)
-	columns := make([]autoColumn, 0, len(picked)+1)
-	if identifier {
-		columns = append(columns, autoColumn{ID: declaredColumnPrefix + identifierVar})
-	}
+	picked := proptable.AutoColumns(stats, alternativeIRIs(labelPath(), prefixes),
+		alternativeIRIs(cfg.RDF.MagicProperties["identifier"], prefixes))
+	columns := make([]autoColumn, 0, len(picked))
 	for _, p := range picked {
 		columns = append(columns, autoColumn{ID: p.IRI, Label: p.Label})
 	}

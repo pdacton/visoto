@@ -412,6 +412,7 @@
 "table.addRemoveColumns" = "Ajouter/supprimer des colonnes"
 "table.allProperties" = "Propriétés dans les données"
 "table.currentColumns" = "Colonnes actuelles et par défaut"
+"table.shownColumns" = "Colonnes actuelles"
 "table.defaultColumns" = "Rétablir les colonnes par défaut"
 "table.findProperty" = "Chercher une propriété..."
 "table.menu" = "Menu du tableau"

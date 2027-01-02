@@ -67,7 +67,7 @@
     // Resolves to the default columns; never rejects.
     function loadDefaults() {
       if (defaults) return Promise.resolve(defaults);
-      return fetch(VisotoApi.url(routeURL('/columns'), { iri: CFG.iri }), FACETS.fetchOptions({ headers: { Accept: 'application/json' } }))
+      return fetch(VisotoApi.url(routeURL('/columns'), { iri: CFG.iri, src: null }), FACETS.fetchOptions({ headers: { Accept: 'application/json' } }))
         .then(function (r) { if (!r.ok) throw vsHttpError(r.status); return r.json(); })
         .then(function (resp) {
           if (resp.error) throw new Error(resp.error);
@@ -479,7 +479,8 @@
       },
       fetchOptions: FACETS.fetchOptions,
       curie: curie,
-      declared: declared,
+      // With CFG.auto they are only the fallback; the picker lists real properties.
+      declared: CFG.auto ? [] : declared,
       current: function () { return columns; },
       isDefault: isDefault,
       defaults: loadDefaults,

@@ -613,10 +613,11 @@ column needs a `path`; `label`, `tip`, `type`, `filter` and `width` work as
 The other attributes have no effect here.
 
 - **`autoColumns`** suits a page that serves any class. Up to 8 columns are chosen from
-  a sample of 1000 entities: the declared `identifier` column if the class has one, then
-  the most used properties. Left out are names, `rdf:type`, blank nodes, properties on
+  a sample of 1000 entities: an identifier property if the class has one, then the
+  most used properties. Left out are names, `rdf:type`, blank nodes, properties on
   fewer than half of the entities or with the same value everywhere, and more than two
-  dates. The declared columns show when the choice fails or takes over 5 seconds.
+  dates. The declared columns only show when the choice fails or takes over 5
+  seconds; the column picker does not offer them.
 - **Several values share a cell.** The endpoint returns flat rows and the browser
   groups them. Sorting or grouping by a multi-valued column ungroups that column, one
   row per value; sorting by another column groups it again.

@@ -472,13 +472,12 @@ paths:
       summary: Choose the columns a table starts with
       description: |
         Up to 8 columns for class `iri`, chosen from a sample of 1000 entities:
-        the identifier if there is one, then the most used properties. Names,
+        an identifier if there is one, then the most used properties. Names,
         properties on fewer than half of the entities or with the same value
         everywhere, and more than two dates are left out.
       operationId: propertyTableColumns
       parameters:
         - $ref: "#/components/parameters/propertyTableId"
-        - $ref: "#/components/parameters/src"
         - $ref: "#/components/parameters/classIri"
         - $ref: "#/components/parameters/endpoint"
         - $ref: "#/components/parameters/lang"
@@ -1837,8 +1836,8 @@ components:
           items:
             type: object
             properties:
-              id: { type: string, description: "The column as `col` takes it: a property IRI, or `@var` for a column the page declares." }
-              label: { type: string, description: Absent for a declared column. }
+              id: { type: string, description: "The property IRI, as `col` takes it." }
+              label: { type: string }
         error: { type: string }
 
     FacetValues:

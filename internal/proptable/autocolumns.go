@@ -45,27 +45,27 @@ func AutoColumnsQuery(class sparql.IRI) (string, error) {
 }
 
 // AutoColumns picks the columns from stats, which are ordered by use. names are
-// the properties the entity column already shows, identifiers the ones a single
-// identifier column stands for; identifier reports whether the sample has one.
+// the properties the entity column already shows. The most used of identifiers
+// comes first, however rare it is.
 //
 // Skipped: rdf:type, names, blank nodes, a property on fewer than half of the
 // entities, one with the same value everywhere, and a second property of the same
 // local name (schema:sameAs next to owl:sameAs).
-func AutoColumns(stats []PropertyStat, names, identifiers map[string]bool) (picked []PropertyStat, identifier bool) {
+func AutoColumns(stats []PropertyStat, names, identifiers map[string]bool) []PropertyStat {
 	sampled := 0
+	seen := map[string]bool{}
+	var picked []PropertyStat
 	for _, s := range stats {
 		sampled = max(sampled, s.Subjects)
-		identifier = identifier || identifiers[s.IRI]
+		if identifiers[s.IRI] && len(picked) == 0 {
+			picked = append(picked, s)
+			seen[localName(s.IRI)] = true
+		}
 	}
-	room := MaxAutoColumns
-	if identifier {
-		room--
-	}
-	seen := map[string]bool{}
 	var candidates []PropertyStat
 	for _, s := range stats {
 		name := localName(s.IRI)
-		if s.IRI == rdfType || names[s.IRI] || identifiers[s.IRI] || seen[name] ||
+		if s.IRI == rdfType || names[s.IRI] || seen[name] ||
 			s.Subjects*2 < sampled || s.Min == s.Max {
 			continue
 		}
@@ -74,11 +74,11 @@ func AutoColumns(stats []PropertyStat, names, identifiers map[string]bool) (pick
 	}
 	dates := autoDates(candidates)
 	for _, s := range candidates {
-		if len(picked) < room && (!isDate(s) || dates[s.IRI]) {
+		if len(picked) < MaxAutoColumns && (!isDate(s) || dates[s.IRI]) {
 			picked = append(picked, s)
 		}
 	}
-	return picked, identifier
+	return picked
 }
 
 const rdfType = "http://www.w3.org/1999/02/22-rdf-syntax-ns#type"
