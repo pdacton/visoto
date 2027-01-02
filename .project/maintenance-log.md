@@ -1,7 +1,8 @@
 # Maintenance Log
 
 Ledger for the `maintenance` skill (`.claude/skills/maintenance/SKILL.md`).
-Run `/maintenance cdn`, `/maintenance docs` or `/maintenance audit`.
+Run `/maintenance cdn`, `/maintenance docs`, `/maintenance models` or
+`/maintenance audit`.
 
 Its job is to record **decisions**, especially deferrals, so a later sweep does
 not re-propose something already considered and rejected. Append newest first.
@@ -17,6 +18,7 @@ say what changed.
 | SRI on the 3 JS-loader files | Not a maintenance task | `mermaid-init.js` cannot express `integrity` on a bare ES module import. `sparql-graph.js` / `schema-graph.js` build their script tag dynamically — adding it is a code change; propose via `audit`. |
 | Major version bumps | Always deferred by default | The boot smoke test only proves the server starts. A Tabler/Tabulator major could break layout or tables silently. Needs a human with a browser. |
 | `govulncheck` pinned in CI (v1.9.0 since 2026-10-14) | Keep pinned; bump only with the toolchain | `setup-go` sets `GOTOOLCHAIN=local`, so the scanner must build under the Go in `go.mod` (v1.8.0 needed Go >= 1.26, which is what held it at v1.7.0 while `go.mod` said 1.25). **Local runs can hide this** — an unpinned toolchain silently downloads a newer Go, so `@latest` passes locally and fails in CI. Verify with `GOTOOLCHAIN=go<go.mod version>`. |
+| Gemini Helium, 4 Hydrogen, 3.6 / 3.8 Flash as the free chat default | Not usable on the free tier (2026-12-22) | 5 requests/min and 20/day against 15 and 500 for Flash-Lite; Otto spends 2-8 requests per question. Revisit if the limits rise or billing is set up. |
 
 ## Outstanding — found 2026-09-14, not yet actioned
 
@@ -40,6 +42,15 @@ Surfaced while auditing CLAUDE.md; none of these have been applied.
   Worth a shared constant.
 
 ## History
+
+### 2026-12-22 — models (first run, by hand; the mode was added the same day)
+
+- `gemini` (instance default): `gemini-3.1-flash-lite-preview` →
+  `gemini-3.5-flash-lite`. The old id was retired in May and silently answered
+  by `gemini-3.1-flash-lite`. Six LINDAS questions through Otto, two rounds:
+  3.5 got 11 of 12 right, 3.1 got 4 of 11 (mostly timeouts).
+- `claude-sonnet` and `claude-opus`: 5.5 → 5.6. **Untested**: no Anthropic key.
+- Apertus checked, current. OpenAI models not checked: no key.
 
 ### 2026-12-19 — cdn (`/maintenance cdn`, branch `maintenance/cdn-2026-12-19`)
 

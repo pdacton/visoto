@@ -17,11 +17,12 @@ package app
 // Requests name their set in ?src=, which the frontend attaches from the
 // {{ templateSet }} value base.html renders into <head>.
 //
-// The index is built once at startup and is read-only afterwards, so it needs no
-// lock. It replaced a per-request directory walk that stat'ed all 84 template
+// An index is read-only once built. Release mode builds one at startup; debug mode
+// installs a fresh one when a template file changes (template_reload.go), which is
+// why the pointer, and only the pointer, sits behind asyncIdxMu. It replaced a per-request directory walk that stat'ed all 84 template
 // files on every /api call — on the order of 7000 syscalls per page load — with
-// two map lookups. The one cost is that editing a query body now needs a restart,
-// like every other template edit already did.
+// two map lookups. The one cost is that editing a query body needs a restart in
+// release mode, like every other template edit.
 
 import (
 	"fmt"
@@ -29,6 +30,7 @@ import (
 	"os"
 	"regexp"
 	"strings"
+	"sync"
 
 	"github.com/pdacton/visoto/internal/column"
 	"github.com/pdacton/visoto/internal/parser"
@@ -48,7 +50,24 @@ type asyncIndex struct {
 // asyncIdx is the process-wide index. Non-nil from the start so a lookup before
 // initAsyncIndex (a handler test that skips startup) misses cleanly instead of
 // panicking — indexing a nil map is legal and yields the zero value.
-var asyncIdx = &asyncIndex{}
+var (
+	asyncIdxMu sync.RWMutex
+	asyncIdx   = &asyncIndex{}
+)
+
+// currentAsyncIndex returns the installed index.
+func currentAsyncIndex() *asyncIndex {
+	asyncIdxMu.RLock()
+	defer asyncIdxMu.RUnlock()
+	return asyncIdx
+}
+
+// install makes idx the index every later lookup reads.
+func (idx *asyncIndex) install() {
+	asyncIdxMu.Lock()
+	defer asyncIdxMu.Unlock()
+	asyncIdx = idx
+}
 
 // fileDecls are one template file's async declarations. Parsed once and reused
 // by every set that includes the file: layout/base.html alone is in all of them.
@@ -66,15 +85,29 @@ type fileDecls struct {
 // not be resolved unambiguously at request time, rather than letting a duplicate
 // id decide by directory order.
 func initAsyncIndex(templatesDir string) error {
+	idx, err := buildAsyncIndex(templatesDir)
+	if err != nil {
+		return err
+	}
+	idx.install()
+	// Sync tables resolve their own declarations while rendering, since no handler
+	// builds their params. The templates package cannot reach this index directly
+	// (it is built here, in package app), so hand it a lookup.
+	templates.SetColumnLookup(findColumns)
+	return nil
+}
+
+// buildAsyncIndex builds the index without installing it.
+func buildAsyncIndex(templatesDir string) (*asyncIndex, error) {
 	sets, err := templates.SetFiles(templatesDir)
 	if err != nil {
-		return fmt.Errorf("template sets: %w", err)
+		return nil, fmt.Errorf("template sets: %w", err)
 	}
 
 	// The index and the Go template namespace are derived from the same mapping,
 	// so validate that mapping once here rather than in a separate startup step.
 	if err := templates.ValidateIncludes(sets); err != nil {
-		return err
+		return nil, err
 	}
 
 	parsed := make(map[string]fileDecls)
@@ -85,7 +118,7 @@ func initAsyncIndex(templatesDir string) error {
 			}
 			decls, err := parseDecls(path)
 			if err != nil {
-				return err
+				return nil, err
 			}
 			parsed[path] = decls
 		}
@@ -102,7 +135,7 @@ func initAsyncIndex(templatesDir string) error {
 		for _, path := range files {
 			for _, el := range parsed[path].async {
 				if prev, dup := declaredIn[el.ID]; dup {
-					return fmt.Errorf("duplicate <sparql-async id=%q> in template set %s: declared in %s and %s",
+					return nil, fmt.Errorf("duplicate <sparql-async id=%q> in template set %s: declared in %s and %s",
 						el.ID, set, prev, path)
 				}
 				declaredIn[el.ID] = path
@@ -143,10 +176,10 @@ func initAsyncIndex(templatesDir string) error {
 		columns := make(map[string]column.Table)
 		for _, path := range files {
 			if err := rejectLegacyFacets(path, parsed[path].facets); err != nil {
-				return err
+				return nil, err
 			}
 			if err := rejectMisplacedColumnAttrs(path, parsed[path].containers); err != nil {
-				return err
+				return nil, err
 			}
 			for _, el := range parsed[path].columns {
 				spec := column.FromAttributes(el.Attributes)
@@ -158,14 +191,14 @@ func initAsyncIndex(templatesDir string) error {
 					// no attributes at all. Documentation is allowed to name the
 					// element; configuration without a base query is a genuine mistake.
 					if spec.Var != "" {
-						return fmt.Errorf(`%s: <sparql-column var=%q> names no base query — give it a for="…" or nest it in <sparql-columns for="…">`,
+						return nil, fmt.Errorf(`%s: <sparql-column var=%q> names no base query — give it a for="…" or nest it in <sparql-columns for="…">`,
 							path, spec.Var)
 					}
 					continue
 				}
 				_, isAsync := queries[base]
 				if !isAsync && !syncIDs[base] {
-					return fmt.Errorf(`%s: <sparql-column for=%q var=%q> names no <sparql-async> or <sparql-query> in template set %s`,
+					return nil, fmt.Errorf(`%s: <sparql-column for=%q var=%q> names no <sparql-async> or <sparql-query> in template set %s`,
 						path, base, spec.Var, set)
 				}
 				// An id that names both kinds in one set leaves it undecided which
@@ -174,12 +207,12 @@ func initAsyncIndex(templatesDir string) error {
 				// ids (outgoing, incoming, instances) exist in both forms in unrelated
 				// sets.
 				if isAsync && syncIDs[base] {
-					return fmt.Errorf(`%s: <sparql-column for=%q var=%q> is ambiguous in template set %s — `+
+					return nil, fmt.Errorf(`%s: <sparql-column for=%q var=%q> is ambiguous in template set %s — `+
 						`that id names both a <sparql-async> and a <sparql-query>; rename one of them`,
 						path, base, spec.Var, set)
 				}
 				if err := spec.Validate(); err != nil {
-					return fmt.Errorf("%s: %w", path, err)
+					return nil, fmt.Errorf("%s: %w", path, err)
 				}
 				columns[base] = append(columns[base], spec)
 			}
@@ -194,13 +227,13 @@ func initAsyncIndex(templatesDir string) error {
 		for _, path := range files {
 			for _, block := range parsed[path].trees {
 				if prev, dup := treeDeclaredIn[block.ID]; dup {
-					return fmt.Errorf("duplicate <sparql-tree-queries for=%q> in template set %s: declared in %s and %s",
+					return nil, fmt.Errorf("duplicate <sparql-tree-queries for=%q> in template set %s: declared in %s and %s",
 						block.ID, set, prev, path)
 				}
 				treeDeclaredIn[block.ID] = path
 				warnings, err := tree.Validate(block.ID, block.Roles)
 				if err != nil {
-					return fmt.Errorf("%s: %w", path, err)
+					return nil, fmt.Errorf("%s: %w", path, err)
 				}
 				for _, w := range warnings {
 					slog.Warn("lazy tree declaration", "file", path, "set", set, "warning", w)
@@ -218,12 +251,7 @@ func initAsyncIndex(templatesDir string) error {
 		}
 	}
 
-	asyncIdx = idx
-	// Sync tables resolve their own declarations while rendering, since no handler
-	// builds their params. The templates package cannot reach this index directly
-	// (it is built here, from package main), so hand it a lookup.
-	templates.SetColumnLookup(findColumns)
-	return nil
+	return idx, nil
 }
 
 // parseDecls extracts one file's <sparql-async> and column declarations.
@@ -342,7 +370,7 @@ func rejectMisplacedColumnAttrs(path string, els []parser.ExtractedElement) erro
 // another set is not found, which is the whole point: ids are scoped, so the same
 // name may mean different queries on different pages.
 func findAsyncQuery(src, id string) (string, bool) {
-	q, ok := asyncIdx.queries[src][id]
+	q, ok := currentAsyncIndex().queries[src][id]
 	return q, ok
 }
 
@@ -350,14 +378,14 @@ func findAsyncQuery(src, id string) (string, bool) {
 // template set src. Scoped exactly like findAsyncQuery: an id declared by another
 // set is not found.
 func findTreeQueries(src, id string) (parser.TreeQueries, bool) {
-	block, ok := asyncIdx.trees[src][id]
+	block, ok := currentAsyncIndex().trees[src][id]
 	return block, ok
 }
 
 // findColumns returns the columns declared for a base query id within one
 // template set, in document order.
 func findColumns(src, baseID string) column.Table {
-	return asyncIdx.columns[src][baseID]
+	return currentAsyncIndex().columns[src][baseID]
 }
 
 // queryOptions returns the per-query switches a table result needs — currently

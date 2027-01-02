@@ -129,9 +129,9 @@ func TestHandlerStepCap(t *testing.T) {
 
 		h := newHandler(chatConfig(""), ownKey("sk"))
 		body := `{"message":"q","model":"claude-haiku"}`
-		for i := 1; i <= maxAgenticIterations; i++ {
+		for i := 1; i <= fullTier.maxSteps; i++ {
 			code, resp := stepThrough(t, h, body)
-			if i < maxAgenticIterations {
+			if i < fullTier.maxSteps {
 				if resp.Status != "working" || last["tool_choice"] != nil {
 					t.Fatalf("step %d: %d %+v, tool_choice %v", i, code, resp, last["tool_choice"])
 				}

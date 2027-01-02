@@ -18,6 +18,8 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
+	"sync"
 
 	"github.com/gin-contrib/multitemplate"
 	"github.com/pdacton/visoto/internal/i18n"
@@ -245,29 +247,28 @@ func Load(templatesDir string, cats *i18n.Catalogs, langs *lang.Set) multitempla
 		}
 	}
 
-	// Generate templates map: one template set for each page × language.
-	// Each page gets combined with all layouts and partials.
-	for _, page := range g.entries() {
-		templateName := SetName(page)
-
-		base, err := parseSet(g.files(page))
-		if err != nil {
-			panic("parse template set " + templateName + ": " + err.Error())
+	// One template set for each page × language: every page is combined with all
+	// layouts and partials. The sets are independent and parsing them is nearly
+	// all of the load time, so they are parsed in parallel and registered in order.
+	pages := g.entries()
+	variants := make([]map[string]*template.Template, len(pages))
+	errs := make([]error, len(pages))
+	limit := make(chan struct{}, runtime.GOMAXPROCS(0))
+	var wg sync.WaitGroup
+	for i, page := range pages {
+		wg.Go(func() {
+			limit <- struct{}{}
+			defer func() { <-limit }()
+			variants[i], errs[i] = pageVariants(g.files(page), SetName(page), cats, langs, codes)
+		})
+	}
+	wg.Wait()
+	for i := range pages {
+		if errs[i] != nil {
+			panic(errs[i].Error())
 		}
-
-		// Bound per set rather than per language: the set name is what the async
-		// query index keys on, and it is the same across a set's language variants.
-		// Overriding after parse works because html/template resolves functions at
-		// execute time, and Clone carries the func map into every variant — so the
-		// value cannot be wrong, it is fixed when the set is registered.
-		base = base.Funcs(template.FuncMap{"templateSet": func() string { return templateName }})
-
-		for _, code := range codes {
-			variant, err := base.Clone()
-			if err != nil {
-				panic("clone template set " + templateName + ": " + err.Error())
-			}
-			r.Add(Name(code, templateName), variant.Funcs(i18nFuncs(cats, langs, code)))
+		for name, variant := range variants[i] {
+			r.Add(name, variant)
 		}
 	}
 
@@ -280,6 +281,32 @@ func Load(templatesDir string, cats *i18n.Catalogs, langs *lang.Set) multitempla
 		slog.Int("languages", len(codes)))
 
 	return r
+}
+
+// pageVariants parses one page's template set and returns its per-language
+// clones, keyed by registered name.
+func pageVariants(files []string, templateName string, cats *i18n.Catalogs, langs *lang.Set, codes []string) (map[string]*template.Template, error) {
+	base, err := parseSet(files)
+	if err != nil {
+		return nil, fmt.Errorf("parse template set %s: %w", templateName, err)
+	}
+
+	// Bound per set rather than per language: the set name is what the async
+	// query index keys on, and it is the same across a set's language variants.
+	// Overriding after parse works because html/template resolves functions at
+	// execute time, and Clone carries the func map into every variant — so the
+	// value cannot be wrong, it is fixed when the set is registered.
+	base = base.Funcs(template.FuncMap{"templateSet": func() string { return templateName }})
+
+	variants := make(map[string]*template.Template, len(codes))
+	for _, code := range codes {
+		variant, err := base.Clone()
+		if err != nil {
+			return nil, fmt.Errorf("clone template set %s: %w", templateName, err)
+		}
+		variants[Name(code, templateName)] = variant.Funcs(i18nFuncs(cats, langs, code))
+	}
+	return variants, nil
 }
 
 // i18nFuncs is the language-bound half of a template's function map: the

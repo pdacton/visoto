@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/url"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -77,6 +78,10 @@ func (tc *toolContext) storeFor(endpoint string) string {
 // endpoint parameter addresses, before the tool queries anything.
 func (tc *toolContext) guarded(action access.Action, h server.ToolHandlerFunc) server.ToolHandlerFunc {
 	return func(ctx context.Context, req goMcp.CallToolRequest) (*goMcp.CallToolResult, error) {
+		req, bad := tc.resolveEndpointArg(req)
+		if bad != nil {
+			return bad, nil
+		}
 		r := access.Request{Action: action, Store: tc.storeFor(getStringParam(req, "endpoint")), IRI: getStringParam(req, "iri")}
 		if !tc.allowed(ctx, r) {
 			return goMcp.NewToolResultError("not allowed on this endpoint"), nil
@@ -90,10 +95,44 @@ func (tc *toolContext) guarded(action access.Action, h server.ToolHandlerFunc) s
 	}
 }
 
+// resolveEndpointArg replaces the endpoint argument (slug, name or configured
+// URL) with the configured endpoint's URL, and refuses one that names no
+// configured endpoint. Every query a tool sends goes to that URL, so a caller
+// can never make the server send a request to a host of its choosing (SSRF).
+func (tc *toolContext) resolveEndpointArg(req goMcp.CallToolRequest) (goMcp.CallToolRequest, *goMcp.CallToolResult) {
+	raw := getStringParam(req, "endpoint")
+	if raw == "" {
+		return req, nil
+	}
+	ep := tc.endpointConfig(raw)
+	if ep == nil {
+		return req, goMcp.NewToolResultError("unknown endpoint: pass a slug from list_endpoints")
+	}
+	args := make(map[string]any, len(req.GetArguments())+1)
+	for k, v := range req.GetArguments() {
+		args[k] = v
+	}
+	args["endpoint"] = ep.URL
+	req.Params.Arguments = args
+	req.Params.RawArguments = nil
+	return req, nil
+}
+
+// queryContext bounds a tool's queries by the configured query timeout unless
+// the caller already set a deadline (the chat sets its own).
+func (tc *toolContext) queryContext(ctx context.Context) (context.Context, context.CancelFunc) {
+	if _, ok := ctx.Deadline(); ok || tc.cfg.GetTimeout() <= 0 {
+		return context.WithCancel(ctx)
+	}
+	return context.WithTimeout(ctx, tc.cfg.GetTimeout())
+}
+
 // --- helper: execute one query and wrap in toolResult ---
 
 func (tc *toolContext) run(ctx context.Context, query, endpoint string, resolveLabels bool) toolResult {
-	result, _ := tc.preprocessor.ExecuteQuery(query, resolveLabels, "", endpoint)
+	ctx, cancel := tc.queryContext(ctx)
+	defer cancel()
+	result, _ := tc.preprocessor.ExecuteQueryWithContext(ctx, query, resolveLabels, "", endpoint)
 
 	rows := make([]map[string]any, 0, len(result.Bindings))
 	for _, binding := range result.Bindings {
@@ -121,8 +160,11 @@ func (tc *toolContext) run(ctx context.Context, query, endpoint string, resolveL
 
 // --- helper: marshal toolResult to mcp text result ---
 
-func toMCPResult(r toolResult) (*goMcp.CallToolResult, error) {
-	data, err := json.MarshalIndent(r, "", "  ")
+func toMCPResult(ctx context.Context, r toolResult) (*goMcp.CallToolResult, error) {
+	if compact(ctx) {
+		return compactResult(r), nil
+	}
+	data, err := json.Marshal(r)
 	if err != nil {
 		return goMcp.NewToolResultErrorf("failed to marshal result: %v", err), nil
 	}
@@ -165,6 +207,7 @@ func getBoolParam(request goMcp.CallToolRequest, name string, defaultVal bool) b
 // browse; the others are not even named (UA-48).
 func (tc *toolContext) handleListEndpoints(ctx context.Context, _ goMcp.CallToolRequest) (*goMcp.CallToolResult, error) {
 	type endpointInfo struct {
+		Slug    string `json:"slug"`
 		Name    string `json:"name"`
 		URL     string `json:"url"`
 		Default bool   `json:"default"`
@@ -176,6 +219,7 @@ func (tc *toolContext) handleListEndpoints(ctx context.Context, _ goMcp.CallTool
 			continue
 		}
 		endpoints = append(endpoints, endpointInfo{
+			Slug:    ep.Slug,
 			Name:    ep.Name,
 			URL:     ep.URL,
 			Default: ep.Default,
@@ -215,11 +259,13 @@ func (tc *toolContext) handleListPrefixes(_ context.Context, _ goMcp.CallToolReq
 }
 
 // handleCheckEndpoint runs ASK {} to test endpoint reachability.
-func (tc *toolContext) handleCheckEndpoint(_ context.Context, request goMcp.CallToolRequest) (*goMcp.CallToolResult, error) {
+func (tc *toolContext) handleCheckEndpoint(ctx context.Context, request goMcp.CallToolRequest) (*goMcp.CallToolResult, error) {
 	endpoint := getStringParam(request, "endpoint")
 
 	start := time.Now()
-	result, _ := tc.preprocessor.ExecuteQuery(queryCheckEndpoint, false, "", endpoint)
+	ctx, cancel := tc.queryContext(ctx)
+	defer cancel()
+	result, _ := tc.preprocessor.ExecuteQueryWithContext(ctx, queryCheckEndpoint, false, "", endpoint)
 	latency := time.Since(start)
 
 	var status string
@@ -244,6 +290,9 @@ func (tc *toolContext) handleCheckEndpoint(_ context.Context, request goMcp.Call
 	return goMcp.NewToolResultText(string(data)), nil
 }
 
+// finalLimit is the LIMIT of a whole query, not of a subselect.
+var finalLimit = regexp.MustCompile(`(?i)\bLIMIT\s+(\d+)\s*$`)
+
 // handleRunSPARQLQuery executes a raw SPARQL SELECT query.
 func (tc *toolContext) handleRunSPARQLQuery(ctx context.Context, request goMcp.CallToolRequest) (*goMcp.CallToolResult, error) {
 	query := getStringParam(request, "query")
@@ -253,8 +302,23 @@ func (tc *toolContext) handleRunSPARQLQuery(ctx context.Context, request goMcp.C
 	endpoint := getStringParam(request, "endpoint")
 	resolveLabels := getBoolParam(request, "resolve_labels", false)
 
+	if compact(ctx) {
+		res := tc.query(ctx, query, endpoint, resolveLabels)
+		if res.Error != "" {
+			return tc.failed(res), nil
+		}
+		out := tc.compactTable(res)
+		if m := finalLimit.FindStringSubmatch(query); m != nil && m[1] == strconv.Itoa(len(res.Bindings)) {
+			out += "The LIMIT was reached: more rows may exist, also ones tied with the last."
+		}
+		if len(res.Bindings) == 0 {
+			out += "No rows: check IRIs, literal types and languages against describe, or drop a FILTER."
+		}
+		return goMcp.NewToolResultText(out), nil
+	}
 	r := tc.run(ctx, query, endpoint, resolveLabels)
-	return toMCPResult(r)
+	r.QueryExecuted = "" // the caller just sent it
+	return toMCPResult(ctx, r)
 }
 
 // handleDiscoverClasses lists distinct RDF types in the endpoint, optionally
@@ -270,7 +334,7 @@ func (tc *toolContext) handleDiscoverClasses(ctx context.Context, request goMcp.
 			return bad, nil
 		}
 		r := tc.run(ctx, fmt.Sprintf(queryDiscoverClassesInGraph, graphTerm, limit), endpoint, false)
-		return toMCPResult(r)
+		return toMCPResult(ctx, r)
 	}
 
 	// A store-wide GROUP BY over every rdf:type triple times out on large
@@ -278,11 +342,11 @@ func (tc *toolContext) handleDiscoverClasses(ctx context.Context, request goMcp.
 	// graph is fast. On GraphDB, fan out per graph and add the counts up.
 	graphs := tc.run(ctx, fmt.Sprintf(queryListNamedGraphsGraphDB, 1000), endpoint, false)
 	if graphs.Error == "" && graphs.RowCount > 0 {
-		return toMCPResult(tc.discoverClassesPerGraph(ctx, graphs, endpoint, limit))
+		return toMCPResult(ctx, tc.discoverClassesPerGraph(ctx, graphs, endpoint, limit))
 	}
 
 	r := tc.run(ctx, fmt.Sprintf(queryDiscoverClasses, limit), endpoint, false)
-	return toMCPResult(r)
+	return toMCPResult(ctx, r)
 }
 
 // discoverClassesPerGraphConcurrency caps the per-graph fan-out: each query
@@ -398,7 +462,7 @@ func (tc *toolContext) handleDiscoverProperties(ctx context.Context, request goM
 
 	query := fmt.Sprintf(queryDiscoverProperties, limit)
 	r := tc.run(ctx, query, endpoint, false)
-	return toMCPResult(r)
+	return toMCPResult(ctx, r)
 }
 
 // handleGetResource returns all triples for a given IRI.
@@ -416,32 +480,7 @@ func (tc *toolContext) handleGetResource(ctx context.Context, request goMcp.Call
 	query := fmt.Sprintf(queryGetResource, term)
 	r := tc.run(ctx, query, endpoint, true)
 	r.VisotoLink = tc.visotoLink(ctx, iri, r.EndpointUsed)
-	return toMCPResult(r)
-}
-
-// handleSearchByLabel searches resources by label text.
-func (tc *toolContext) handleSearchByLabel(ctx context.Context, request goMcp.CallToolRequest) (*goMcp.CallToolResult, error) {
-	text := getStringParam(request, "text")
-	if text == "" {
-		return goMcp.NewToolResultError("parameter 'text' is required"), nil
-	}
-	typeFilter := getStringParam(request, "type_filter")
-	endpoint := getStringParam(request, "endpoint")
-	limit := getIntParam(request, "limit", 50)
-
-	var query string
-	if typeFilter != "" {
-		typeTerm, bad := iriArg("type_filter", typeFilter)
-		if bad != nil {
-			return bad, nil
-		}
-		query = fmt.Sprintf(querySearchByLabelWithType, sparql.StringLiteral(text), typeTerm, limit)
-	} else {
-		query = fmt.Sprintf(querySearchByLabel, sparql.StringLiteral(text), limit)
-	}
-
-	r := tc.run(ctx, query, endpoint, false)
-	return toMCPResult(r)
+	return toMCPResult(ctx, r)
 }
 
 // handleListNamedGraphs lists the named graphs in the endpoint. It tries
@@ -464,7 +503,7 @@ func (tc *toolContext) handleListNamedGraphs(ctx context.Context, request goMcp.
 	if r.Error == "" && r.RowCount == limit {
 		r.Hints = append(r.Hints, fmt.Sprintf("Result may be truncated at limit=%d — raise the limit parameter to see more graphs.", limit))
 	}
-	return toMCPResult(r)
+	return toMCPResult(ctx, r)
 }
 
 // addTripleEstimates enriches each graph row with an approximate triple count
@@ -520,7 +559,7 @@ func (tc *toolContext) handleCountInstances(ctx context.Context, request goMcp.C
 	endpoint := getStringParam(request, "endpoint")
 
 	if r, ok := tc.countInstancesFromSnapshot(ctx, classIRI, endpoint); ok {
-		return toMCPResult(r)
+		return toMCPResult(ctx, r)
 	}
 
 	var query string
@@ -535,5 +574,5 @@ func (tc *toolContext) handleCountInstances(ctx context.Context, request goMcp.C
 	}
 
 	r := tc.run(ctx, query, endpoint, false)
-	return toMCPResult(r)
+	return toMCPResult(ctx, r)
 }

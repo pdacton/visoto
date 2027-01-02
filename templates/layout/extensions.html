@@ -6,5 +6,14 @@
   from the shared cache, so per-user content is filled in client-side.
 */}}
 {{ define "extensionHead" }}{{ end }}
-{{ define "extensionTopbar" }}{{ end }}
+{{/* The topbar's user menu (topbar.html, #user-menu): extra trigger content
+     next to its person icon, items above the preferences, items below them. */}}
+{{ define "extensionUserTrigger" }}{{ end }}
+{{ define "extensionUserMenuTop" }}{{ end }}
+{{ define "extensionUserMenuBottom" }}{{ end }}
+{{/* More items in the topbar's help menu (topbar.html, after "Connect your
+     AI") and more footer links (footer.html, as <li class="list-inline-item">,
+     before "Raw data"). */}}
+{{ define "extensionHelpMenu" }}{{ end }}
+{{ define "extensionFooterLinks" }}{{ end }}
 {{ define "extensionScripts" }}{{ end }}

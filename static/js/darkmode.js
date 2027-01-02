@@ -36,7 +36,7 @@ document.addEventListener('DOMContentLoaded', function () {
       themeToggle.setAttribute('data-bs-original-title', enableDark);
     }
     
-    // The phone stand-in in the settings menu (topbar.html, [data-theme-toggle]).
+    // The dark mode entry of the topbar's user menu (topbar.html, [data-theme-toggle]).
     document.querySelectorAll('[data-theme-toggle]').forEach(function (item) {
       var label = item.querySelector('[data-theme-toggle-label]');
       var icon = item.querySelector('[data-theme-toggle-icon]');

@@ -1252,6 +1252,14 @@ func Main(plugins ...Plugin) {
 	// resolver this runs globally rather than per route class. It must precede
 	// etagMiddleware, which stamps the resolved language into the ETag and picks
 	// the Vary header from how that language arrived.
+	// Debug mode re-reads changed templates; release mode renders what was loaded
+	// at startup. Installed first so a broken template is reported before any
+	// caching header is attached to the response.
+	var reloader *templateReloader
+	if gin.IsDebugging() {
+		reloader = newTemplateReloader(templatesDir)
+		router.Use(reloader.middleware())
+	}
 	router.Use(resolveLang())
 	router.Use(etagMiddleware())
 
@@ -1260,6 +1268,10 @@ func Main(plugins ...Plugin) {
 	templates.SetFeedbackURL(cfg.Application.FeedbackURL)
 	templates.SetChatModels(chatModelsForPages(&cfg.AI))
 	router.HTMLRender = templates.Load(templatesDir, catalogs, siteLangs)
+	if reloader != nil {
+		reloader.serve(router.HTMLRender)
+		router.HTMLRender = reloader
+	}
 
 	var promCollectors []prometheus.Collector
 	if mon != nil {

@@ -95,14 +95,14 @@ func (tc *toolContext) handleClassTrends(ctx context.Context, request goMcp.Call
 
 	snap, src, epURL := tc.snapshot(endpoint)
 	if snap == nil {
-		return toMCPResult(toolResult{Error: "No daily class statistics for this endpoint. They are collected for endpoints with class_stats = true in visoto.config."})
+		return toMCPResult(ctx, toolResult{Error: "No daily class statistics for this endpoint. They are collected for endpoints with class_stats = true in visoto.config."})
 	}
 	r := toolResult{EndpointUsed: epURL, Hints: []string{snapshotHint(snap)}}
 
 	if classIRI != "" {
 		pts, err := tc.classStats.Series(src, classIRI, days)
 		if err != nil {
-			return toMCPResult(toolResult{Error: err.Error()})
+			return toMCPResult(ctx, toolResult{Error: err.Error()})
 		}
 		r.VisotoLink = tc.visotoLink(ctx, classIRI, epURL)
 		for _, p := range pts {
@@ -115,16 +115,16 @@ func (tc *toolContext) handleClassTrends(ctx context.Context, request goMcp.Call
 			r.Results = append(r.Results, row)
 		}
 		r.RowCount = len(r.Results)
-		return toMCPResult(r)
+		return toMCPResult(ctx, r)
 	}
 
 	ch, err := tc.classStats.Changes(src, days)
 	if err != nil {
-		return toMCPResult(toolResult{Error: err.Error()})
+		return toMCPResult(ctx, toolResult{Error: err.Error()})
 	}
 	if ch.From == "" {
 		r.Hints = append(r.Hints, fmt.Sprintf("There is no snapshot %d or more days before %s yet, so nothing to compare.", days, ch.To))
-		return toMCPResult(r)
+		return toMCPResult(ctx, r)
 	}
 	r.Hints = append(r.Hints, fmt.Sprintf("Compares %s with %s. Store size: %s → %s triples.", ch.From, ch.To, fmtCount(ch.TriplesBefore), fmtCount(ch.TriplesAfter)))
 	limit := getIntParam(request, "limit", 50)
@@ -154,7 +154,7 @@ func (tc *toolContext) handleClassTrends(ctx context.Context, request goMcp.Call
 		r.Results = append(r.Results, row)
 	}
 	r.RowCount = len(r.Results)
-	return toMCPResult(r)
+	return toMCPResult(ctx, r)
 }
 
 func fmtCount(n *int64) string {

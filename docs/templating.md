@@ -2,7 +2,7 @@
 
 Visoto uses Go's `html/template` package for server-side rendering. When a user visits `/resource?iri=<IRI>`, Visoto selects the best-matching template file, executes all SPARQL queries embedded in that file in parallel, and renders the result as HTML.
 
-Templates are loaded at startup and cached in memory. **Restart the server to pick up new or changed template files.**
+Templates are loaded at startup and cached in memory. In debug mode (the default when running locally) new and changed template files are picked up on the next request, and a broken template is reported in the browser until it is fixed. With `GIN_MODE=release`, and for changes to `locales/*.toml` in any mode, **restart the server**.
 
 ---
 
@@ -281,8 +281,9 @@ Two consequences worth knowing:
   requests. Cached fragment responses under the old name become unreachable; purge the
   cache after such a rename.
 
-The index is built once at startup, so adding, renaming or editing a `<sparql-async>`
-body needs a server restart. Startup fails outright on a duplicate id within a set, on a
+The index is built at startup and, in debug mode, rebuilt when a template file changes;
+in release mode, adding, renaming or editing a `<sparql-async>` body needs a server
+restart. Startup (or the reload) fails outright on a duplicate id within a set, on a
 `<sparql-column>` naming no query in its set, on a malformed column declaration (an
 unknown `filter` or `type`), on a leftover `<sparql-facet>` (the element
 `<sparql-column>` replaced), and on a `{{ template "…" }}` the set does not parse.
@@ -1055,11 +1056,13 @@ Filename: `schema%3APerson.html`. This is an instance template (for resources th
 {{ end }}
 ```
 
-### Step 3: Restart the server
+### Step 3: Run the server
 
 ```sh
 go run ./cmd/visoto/
 ```
+
+If it is already running in debug mode, it picks up the new file by itself.
 
 Visit `/resource?iri=<IRI-of-a-person>` — the new template renders automatically.
 

@@ -1,0 +1,11 @@
+LINDAS: linked data of the Swiss federal administration. Labels are schema:name in de/fr/it/en (some untagged). Each dataset sits in a named graph <https://lindas.admin.ch/OFFICE/NAME>.
+
+Registers (entities):
+- Territory: schch:Municipality, schch:District, schch:Canton; linked by schema:containedInPlace to district, canton AND country. Dissolved units stay in the data typed <https://version.link/Deprecated>: for "today", add FILTER NOT EXISTS { ?m a <https://version.link/Deprecated> }. schch:Municipality also covers lakes and areas without a municipality; real ones are schch:PoliticalMunicipality. IRIs: <https://ld.admin.ch/municipality/{BFS no}>, <https://ld.admin.ch/canton/{1-26}>, country <https://ld.admin.ch/country/CHE>.
+- History of territories: describe(municipality) shows only today's vl:version. Older versions: ?v vl:identity <municipality>, with schema:validFrom / schema:validThrough; mergers are vl:predecessor / vl:successor between versions (each version has a schema:name).
+- Companies: schch:ZefixOrganisation; schch:municipality → municipality, schema:additionalType → legal form (<https://ld.admin.ch/ech/97/legalforms/0106> AG, 0107 GmbH, 0101 sole proprietorship).
+- Politics: graph …/fch/curia = parliament. schema:Person –schema:memberOf→ schema:Role nodes for council, committee, party, group and interest ties (lobbying mandates; schema:hasSalary true = paid). …/fch/federal-council = federal councillors since 1848: person –schema:memberOf→ party; the cube cube-president has one row per year.
+- Terminology: TERMDAT terms are schch:Term / schema:DefinedTerm with one schema:name per language.
+- Others: archives (RiC-O), public transport stops (gtfs:Station), I14Y dcat:Dataset metadata.
+
+Figures (statistics, prices, votes, elections, measurements) are cubes: cube:Cube –cube:observationSet→ set –cube:observation→ observation, which has one property per dimension. Dimension values are mostly IRIs with a schema:name; years are typed literals ("2024"^^xsd:gYear), so compare STR(?y) = "2024". Electricity tariffs (ElCom), popular votes and initiatives (Federal Chancellery), environment (FOEN), agriculture (FOAG) and energy (SFOE) are cubes. A cube with schema:expires is an old version. Per-canton cubes often carry the national row under country/CHE.

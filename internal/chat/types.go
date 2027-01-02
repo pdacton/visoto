@@ -2,11 +2,11 @@ package chat
 
 // ChatRequest represents the incoming chat request from the frontend
 type ChatRequest struct {
-	ResourceIRI    string                 `json:"resourceIRI"`
-	Message        string                 `json:"message"`
-	History        []Message              `json:"history"`
-	Data           map[string]interface{} `json:"data"`
-	AcceptLanguage string                 `json:"acceptLanguage"`
+	Page    Page   `json:"page"` // where the visitor is
+	Message string `json:"message"`
+	// History is the conversation before Message.
+	History        []Message `json:"history"`
+	AcceptLanguage string    `json:"acceptLanguage"`
 	// Endpoint is the slug of the active endpoint. The handler resolves it
 	// against the config; an endpoint URL never comes from the browser.
 	Endpoint string `json:"endpoint"`
@@ -16,8 +16,6 @@ type ChatRequest struct {
 	// Model is the id of the model the caller chose; empty or unusable →
 	// the instance default, with a notice.
 	Model string `json:"model,omitempty"`
-
-	endpointName string // resolved from Endpoint by the handler
 }
 
 // Message represents a single chat message in the conversation history

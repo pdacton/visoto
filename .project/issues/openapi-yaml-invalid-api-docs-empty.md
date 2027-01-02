@@ -1,6 +1,6 @@
 # `static/openapi.yaml` is invalid YAML, so `/apiDocs.html` renders nothing
 
-**Status:** Open
+**Status:** Resolved 2026-12-21 (057e02a): the value is quoted. Parsing the spec with a real YAML parser in the tests is still open.
 **Component:** OpenAPI spec (`static/openapi.yaml`)
 **Routes:** `/apiDocs.html`
 **Found:** 2026-12-19, `/maintenance cdn` (the Swagger UI bump surfaced it; not caused by it)
