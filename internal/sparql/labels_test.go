@@ -301,3 +301,20 @@ func containsInMiddle(s, substr string) bool {
 	}
 	return false
 }
+
+func TestPathProperties(t *testing.T) {
+	for path, want := range map[string]string{
+		"(rdfs:comment|schema:description)": "rdfs:comment schema:description",
+		"<http://ex/a>":                     "<http://ex/a>",
+		"<http://ex/a>/<http://ex/b>":       "<http://ex/a>/<http://ex/b>",
+		"schema:address/(dct:title|a:b)":    "schema:address/(dct:title|a:b)",
+	} {
+		if got := strings.Join(pathProperties(path), " "); got != want {
+			t.Errorf("pathProperties(%q) = %q, want %q", path, got, want)
+		}
+	}
+	q := buildBestQuery([]string{"http://ex/e"}, []string{"<http://ex/a>/<http://ex/b>"}, []string{"en"})
+	if !strings.Contains(q, "?iri <http://ex/a>/<http://ex/b> ?val .") || strings.Contains(q, "?prop") {
+		t.Errorf("a path must be written in place, got\n%s", q)
+	}
+}

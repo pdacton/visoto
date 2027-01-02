@@ -1,0 +1,106 @@
+{{/*
+  propertyTable — the instances of a class, with PROPERTIES as columns.
+
+  There is no query to write: the template seeds a list of properties, the server
+  generates the SPARQL (internal/proptable) and the user can add or remove columns
+  from the card menu, including properties of directly linked entities. Use
+  sparqlAsyncTable instead when a column is computed (an aggregate, a BIND, a value
+  picked by a sibling triple) — no property path expresses those.
+
+  The seed columns are declared like any other table's, each with a path. The
+  container says external because no sparql-async element carries the id; see
+  docs/templating.md, "propertyTable", for a full example and all parameters.
+
+  Behaviour: static/js/property-table.js (DOM) and property-table-model.js (data).
+*/}}
+
+{{ define "propertyTable" }}
+  {{ $id := .id }}
+  <div class="card" data-property-table>
+    <div class="card-header vs-card-header">
+      <div class="d-inline-flex align-items-center gap-2">
+        {{ if .icon }}<i data-lucide="{{ .icon }}" class="icon"></i>{{ end }}
+        {{ if .title }}<h3 class="card-title mb-0">{{ .title }}</h3>{{ end }}
+      </div>
+      <div class="card-actions btn-actions vs-card-controls">
+        <div class="dropdown" style="display: contents;">
+          <a class="btn btn-action" data-bs-toggle="dropdown" role="button" aria-expanded="false" aria-label="{{ t "table.menu" "Table menu" }}">
+            <i data-lucide="ellipsis" class="icon"></i>
+          </a>
+          <ul class="dropdown-menu dropdown-menu-end">
+            <li><a class="dropdown-item" href="#" data-property-action="columns"><i data-lucide="columns-3" style="width:1em;height:1em;"></i> {{ t "table.addRemoveColumns" "Add/remove columns" }}</a></li>
+            <li><hr class="dropdown-divider"></li>
+            <li><h6 class="dropdown-header">{{ t "table.downloadLoadedSet" "Download (loaded set)" }}</h6></li>
+            <li><a class="dropdown-item" href="#" data-property-action="csv"><i data-lucide="file-text" style="width:1em;height:1em;"></i> {{ t "format.csv" "CSV" }}</a></li>
+            <li><a class="dropdown-item" href="#" data-property-action="json"><i data-lucide="braces" style="width:1em;height:1em;"></i> {{ t "format.json" "JSON" }}</a></li>
+            <li><a class="dropdown-item" href="#" data-property-action="xlsx"><i data-lucide="table-2" style="width:1em;height:1em;"></i> {{ t "format.xlsx" "Excel (XLSX)" }}</a></li>
+            <li><hr class="dropdown-divider"></li>
+            <li><h6 class="dropdown-header">{{ t "query.sparqlQuery" "SPARQL query" }}</h6></li>
+            <li><a class="dropdown-item" href="#" data-property-action="copy-query"><i data-lucide="copy" style="width:1em;height:1em;"></i> {{ t "query.copy" "Copy query" }}</a></li>
+          </ul>
+        </div>
+        <a class="btn btn-action" data-bs-toggle="collapse" data-bs-target="#collapse-{{ $id }}" aria-expanded="true">
+          <i data-lucide="chevron-up" class="icon"></i>
+        </a>
+      </div>
+      <div class="card-actions btn-actions">
+        <input type="search" data-property-part="search" class="search-table form-control form-control-sm" placeholder="{{ t "table.search" "Search..." }}" aria-label="{{ t "table.search" "Search..." }}">
+        <button type="button" data-property-part="search-all" class="btn btn-sm btn-outline-primary d-none text-nowrap" title="{{ t "table.searchAllTitle" "Search all instances on the server" }}">
+          <i data-lucide="search" style="width:1em;height:1em;"></i> {{ t "table.searchAll" "Search all" }}
+        </button>
+        <select data-property-part="group" class="form-select form-select-sm" aria-label="{{ t "table.groupBy" "Group by..." }}">
+          <option value="">{{ t "table.groupBy" "Group by..." }}</option>
+        </select>
+      </div>
+    </div>
+
+    <div id="collapse-{{ $id }}" class="collapse show">
+      <div class="card-body p-0">
+        <div data-property-part="status" class="vs-ws-status alert alert-info d-none rounded-0 border-start-0 border-end-0 border-top-0 mb-0 py-2 px-3 d-flex align-items-center gap-2" role="status" aria-live="polite">
+          <span data-property-part="status-text"></span>
+          <button type="button" data-property-part="reset" class="btn btn-sm btn-link text-reset text-decoration-none text-nowrap ms-auto d-none p-0" title="{{ t "table.clearFiltersTitle" "Clear the search and all filters" }}">
+            <i data-lucide="x" style="width:1em;height:1em;"></i> {{ t "table.clearAll" "Clear all" }}
+          </button>
+          <div class="vs-ws-progress" aria-hidden="true"><span class="vs-ws-progress-bar"></span></div>
+        </div>
+        <div data-property-part="table"></div>
+      </div>
+    </div>
+
+    <div class="modal fade" data-property-part="picker" tabindex="-1" aria-labelledby="{{ $id }}-picker-title" aria-hidden="true">
+      <div class="modal-dialog modal-dialog-scrollable modal-lg">
+        <div class="modal-content">
+          <div class="modal-header">
+            <h5 class="modal-title" id="{{ $id }}-picker-title">{{ t "table.addRemoveColumns" "Add/remove columns" }}</h5>
+            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="{{ t "action.close" "Close" }}"></button>
+          </div>
+          <div class="modal-body">
+            <input type="search" data-picker-part="filter" class="form-control mb-3" placeholder="{{ t "table.findProperty" "Find a property..." }}" aria-label="{{ t "table.findProperty" "Find a property..." }}">
+            <h6 class="text-secondary">{{ t "table.currentColumns" "Current and default columns" }}</h6>
+            <div data-picker-part="current" class="mb-3"></div>
+            <div class="d-flex align-items-center">
+              <h6 class="text-secondary mb-0">{{ t "table.allProperties" "Properties in the data" }}</h6>
+              <button type="button" data-picker-part="scan" class="btn btn-sm btn-link ms-auto" title="{{ t "table.scanAllTitle" "The list comes from a sample of 1000 entries and can miss rare properties. Scanning all entries can take a while." }}">{{ t "table.scanAll" "Scan all entries" }}</button>
+            </div>
+            <div data-picker-part="list"></div>
+          </div>
+          <div class="modal-footer">
+            <button type="button" data-picker-part="defaults" class="btn btn-link me-auto">{{ t "table.defaultColumns" "Reset to default columns" }}</button>
+            <button type="button" class="btn" data-bs-dismiss="modal">{{ t "action.cancel" "Cancel" }}</button>
+            <button type="button" data-picker-part="apply" class="btn btn-primary">{{ t "action.apply" "Apply" }}</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <template data-property-config>{{ toJSON (dict
+      "id"       $id
+      "iri"      .iri
+      "title"    .title
+      "keyLabel" (or .keyLabel (t "facet.name" "Name"))
+      "max"      .max
+    ) }}</template>
+    <script src="/static/js/property-table-model.js" defer></script>
+    <script src="/static/js/property-table.js" defer></script>
+  </div>
+{{ end }}

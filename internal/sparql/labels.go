@@ -206,9 +206,14 @@ func buildBestQuery(iris, props, languages []string) string {
 	}
 	values.WriteString("}")
 
-	var propRows strings.Builder
-	for i, prop := range props {
-		fmt.Fprintf(&propRows, "        (%s \"%02d\")\n", prop, i)
+	// VALUES can only hold terms, so a lone property path is written in place.
+	pattern := "?iri " + props[0] + " ?val .\n      BIND (\"00\" AS ?pRank)"
+	if len(props) > 1 || simpleTerm.MatchString(props[0]) {
+		var propRows strings.Builder
+		for i, prop := range props {
+			fmt.Fprintf(&propRows, "        (%s \"%02d\")\n", prop, i)
+		}
+		pattern = "VALUES (?prop ?pRank) {\n" + propRows.String() + "      }\n      ?iri ?prop ?val ."
 	}
 
 	var langRungs strings.Builder
@@ -225,9 +230,7 @@ func buildBestQuery(iris, props, languages []string) string {
   {
     SELECT ?iri (MIN(?ranked) AS ?best) WHERE {
       %s
-      VALUES (?prop ?pRank) {
-%s      }
-      ?iri ?prop ?val .
+      %s
       # Some sources publish an empty literal (LINDAS ships blank English
       # schema:name values on popular-vote titles); MIN() would prefer it.
       FILTER (STR(?val) != "")
@@ -240,7 +243,7 @@ func buildBestQuery(iris, props, languages []string) string {
     GROUP BY ?iri
   }
   BIND (SUBSTR(?best, 5) AS ?label)
-}`, values.String(), values.String(), propRows.String(), langRungs.String())
+}`, values.String(), values.String(), pattern, langRungs.String())
 }
 
 // ── Label fetching & enrichment ───────────────────────────────────────────────
@@ -294,7 +297,7 @@ const labelQueryBatchSize = 1000
 // fetchBestBatch resolves one batch of IRIs (≤ labelQueryBatchSize) into out.
 // IRIs without a value get extractLastSegment when fallback is set, and are
 // left out otherwise; either answer is cached.
-func (p *Preprocessor) fetchBestBatch(kind, endpointURL string, iris, languages []string, fallback bool, out map[string]string) {
+func (p *Preprocessor) fetchBestBatch(kind, endpointURL string, props, iris, languages []string, fallback bool, out map[string]string) {
 	remember := func(iri, value string) {
 		if value != "" {
 			out[iri] = value
@@ -309,7 +312,7 @@ func (p *Preprocessor) fetchBestBatch(kind, endpointURL string, iris, languages 
 		}
 	}
 
-	query := buildBestQuery(iris, p.bestProperties(kind), languages)
+	query := buildBestQuery(iris, props, languages)
 	if query == "" {
 		for _, iri := range iris {
 			miss(iri)
@@ -353,10 +356,10 @@ func (p *Preprocessor) fetchBestBatch(kind, endpointURL string, iris, languages 
 	}
 }
 
-// fetchBest resolves the best value of magic property kind for each IRI, from
-// cache where possible, querying the rest in parallel batches. requested are
-// the caller's languages (page language first); see rankLanguages.
-func (p *Preprocessor) fetchBest(kind, endpointURL string, iris, requested []string, fallback bool) map[string]string {
+// fetchBest resolves the best value among props for each IRI, from cache where
+// possible, querying the rest in parallel batches. kind names props in the cache.
+// requested are the caller's languages (page language first); see rankLanguages.
+func (p *Preprocessor) fetchBest(kind, endpointURL string, props, iris, requested []string, fallback bool) map[string]string {
 	languages := p.rankLanguages(requested)
 	out := make(map[string]string)
 	var uncached []string
@@ -378,7 +381,7 @@ func (p *Preprocessor) fetchBest(kind, endpointURL string, iris, requested []str
 		go func(b []string) {
 			defer wg.Done()
 			part := make(map[string]string)
-			p.fetchBestBatch(kind, endpointURL, b, languages, fallback, part)
+			p.fetchBestBatch(kind, endpointURL, props, b, languages, fallback, part)
 			mu.Lock()
 			for k, v := range part {
 				out[k] = v
@@ -392,7 +395,7 @@ func (p *Preprocessor) fetchBest(kind, endpointURL string, iris, requested []str
 
 // fetchLabels returns IRI → best label; an IRI without one gets its last segment.
 func fetchLabels(p *Preprocessor, endpointURL string, iris []string, languages []string) map[string]string {
-	return p.fetchBest("label", endpointURL, iris, languages, true)
+	return p.fetchBest("label", endpointURL, p.bestProperties("label"), iris, languages, true)
 }
 
 // ResolveBest returns the single best value of magic property kind ("label",
@@ -400,7 +403,28 @@ func fetchLabels(p *Preprocessor, endpointURL string, iris []string, languages [
 // acceptLanguage. A label falls back to the IRI's last segment; any other kind
 // returns "" when the resource has no value.
 func (p *Preprocessor) ResolveBest(kind, iri, acceptLanguage string) string {
-	return p.fetchBest(kind, p.config.EndpointURL, []string{iri}, parseAcceptLanguage(acceptLanguage), kind == "label")[iri]
+	return p.fetchBest(kind, p.config.EndpointURL, p.bestProperties(kind), []string{iri}, parseAcceptLanguage(acceptLanguage), kind == "label")[iri]
+}
+
+// ResolvePath returns the single best literal at the end of a property path for
+// each IRI, ranked like a label. An IRI without one is left out. path may use
+// visoto: magic properties; only a plain alternation is ranked by property.
+func (p *Preprocessor) ResolvePath(path string, iris []string, acceptLanguage string) map[string]string {
+	path = p.expandMagicProperties(path)
+	return p.fetchBest("path:"+path, p.config.EndpointURL, pathProperties(path), iris, parseAcceptLanguage(acceptLanguage), false)
+}
+
+// pathProperties splits an alternation of single predicates into its
+// alternatives; any other path is one candidate.
+func pathProperties(path string) []string {
+	alts := strings.Split(strings.TrimSuffix(strings.TrimPrefix(path, "("), ")"), "|")
+	for i := range alts {
+		alts[i] = strings.TrimSpace(alts[i])
+		if !simpleTerm.MatchString(alts[i]) {
+			return []string{path}
+		}
+	}
+	return alts
 }
 
 // enrichWithLabels populates the DisplayText field for URI bindings

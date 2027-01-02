@@ -146,7 +146,7 @@ func TestBuildWorkingSetQuery_FastPath(t *testing.T) {
 	}
 	// Membership triple replaced by a capped subquery with NO OFFSET and no
 	// ORDER BY (sorting the whole class is what made huge classes time out).
-	if !strings.Contains(got, "{ SELECT ?org WHERE { ?org a <"+class+"> } LIMIT 20000 }") {
+	if !strings.Contains(got, "{ SELECT DISTINCT ?org WHERE { ?org a <"+class+"> } LIMIT 20000 }") {
 		t.Errorf("expected capped subquery, got: %s", got)
 	}
 	if strings.Contains(got, "OFFSET") {
@@ -179,7 +179,7 @@ func TestBuildWorkingSetQuery_Fallback(t *testing.T) {
 	if !strings.Contains(got, "SELECT * WHERE") {
 		t.Errorf("expected wrapping fallback, got: %s", got)
 	}
-	if !strings.Contains(got, "{ SELECT ?inst WHERE { ?inst a <"+class+"> } LIMIT 500 }") {
+	if !strings.Contains(got, "{ SELECT DISTINCT ?inst WHERE { ?inst a <"+class+"> } LIMIT 500 }") {
 		t.Errorf("fallback still applies the cap on key var, got: %s", got)
 	}
 	if strings.Contains(got, "OFFSET") {

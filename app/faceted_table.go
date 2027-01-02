@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/pdacton/visoto/internal/column"
 	"github.com/pdacton/visoto/internal/facet"
 	"github.com/pdacton/visoto/internal/sparql"
 )
@@ -112,6 +113,23 @@ func facetValuesHandler(c *gin.Context) {
 		return
 	}
 
+	values := facetValuesFrom(result, varName)
+
+	// Bounded: the key embeds request input (class IRI, Accept-Language), so it is
+	// swept of expired entries and capped rather than allowed to grow unbounded.
+	// Over the cap we simply skip caching — serving the fresh result is always
+	// correct, just not cached.
+	facetValuesMu.Lock()
+	if sweepExpired(facetValuesCache) {
+		facetValuesCache[cacheKey] = facetValuesEntry{values: values, expires: time.Now().Add(facetValuesTTL)}
+	}
+	facetValuesMu.Unlock()
+
+	writeFacetValues(c, values)
+}
+
+// facetValuesFrom reads an enumeration result: ?varName with its ?count.
+func facetValuesFrom(result sparql.QueryResult, varName string) []facetValue {
 	values := make([]facetValue, 0, len(result.Bindings))
 	for _, b := range result.Bindings {
 		vb, ok := b[varName]
@@ -128,18 +146,7 @@ func facetValuesHandler(c *gin.Context) {
 		}
 		values = append(values, facetValue{Value: vb.Value, Label: label, Type: vb.Type, Count: count})
 	}
-
-	// Bounded: the key embeds request input (class IRI, Accept-Language), so it is
-	// swept of expired entries and capped rather than allowed to grow unbounded.
-	// Over the cap we simply skip caching — serving the fresh result is always
-	// correct, just not cached.
-	facetValuesMu.Lock()
-	if sweepExpired(facetValuesCache) {
-		facetValuesCache[cacheKey] = facetValuesEntry{values: values, expires: time.Now().Add(facetValuesTTL)}
-	}
-	facetValuesMu.Unlock()
-
-	writeFacetValues(c, values)
+	return values
 }
 
 // enumerationQuery builds the value-enumeration query for a spec, dispatching on
@@ -324,39 +331,42 @@ func collectConstraints(c *gin.Context, src, id string) (constraints []facet.Fac
 		if !col.Filterable() {
 			continue
 		}
-		key := "f." + col.Var
-		// A column may leave its filter kind and type to the data, which only the
-		// frontend can read; it sends what it resolved alongside the selection. The
-		// declaration still wins, and unknown values are ignored (column.Spec.Facet).
-		spec := col.Facet(c.Query(key+".as"), c.Query(key+".type"))
-		var values []string
-		noValue := false
-		switch spec.Control {
-		case facet.ControlRange:
-			values = []string{c.Query(key + ".min"), c.Query(key + ".max")}
-			noValue = isTruthy(c.Query(key + ".novalue"))
-			if values[0] == "" && values[1] == "" && !noValue {
-				continue
-			}
-		case facet.ControlText:
-			term := c.Query(key)
-			noValue = isTruthy(c.Query(key + ".novalue"))
-			if strings.TrimSpace(term) == "" && !noValue {
-				continue
-			}
-			values = []string{term}
-			if strings.TrimSpace(term) != "" {
-				hasText = true
-			}
-		default: // select
-			values = c.QueryArray(key)
-			if len(values) == 0 {
-				continue
-			}
+		con, active := readConstraint(c, "f."+col.Var, col)
+		if !active {
+			continue
 		}
-		constraints = append(constraints, facet.FacetConstraint{Spec: spec, Values: values, NoValue: noValue})
+		constraints = append(constraints, con)
+		hasText = hasText || isFreeText(con)
 	}
 	return constraints, hasText
+}
+
+// readConstraint reads the selection for one column from the key* params (see
+// collectConstraints for their shape); false when nothing is selected.
+func readConstraint(c *gin.Context, key string, col column.Spec) (facet.FacetConstraint, bool) {
+	// A column may leave its filter kind and type to the data, which only the
+	// frontend can read; it sends what it resolved alongside the selection. The
+	// declaration still wins, and unknown values are ignored (column.Spec.Facet).
+	con := facet.FacetConstraint{Spec: col.Facet(c.Query(key+".as"), c.Query(key+".type"))}
+	switch con.Spec.Control {
+	case facet.ControlRange:
+		con.Values = []string{c.Query(key + ".min"), c.Query(key + ".max")}
+		con.NoValue = isTruthy(c.Query(key + ".novalue"))
+		return con, con.Values[0] != "" || con.Values[1] != "" || con.NoValue
+	case facet.ControlText:
+		con.Values = []string{c.Query(key)}
+		con.NoValue = isTruthy(c.Query(key + ".novalue"))
+		return con, strings.TrimSpace(con.Values[0]) != "" || con.NoValue
+	default: // select
+		con.Values = c.QueryArray(key)
+		return con, len(con.Values) > 0
+	}
+}
+
+// isFreeText reports whether a constraint carries a typed search term, which
+// makes its key space unbounded and the response uncacheable.
+func isFreeText(con facet.FacetConstraint) bool {
+	return con.Spec.Control == facet.ControlText && strings.TrimSpace(con.Values[0]) != ""
 }
 
 // isTruthy reports whether a query-param string represents an enabled flag.

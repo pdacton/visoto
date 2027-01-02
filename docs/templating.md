@@ -62,7 +62,7 @@ Inside `pageContent`, you compose the page from components (which carry their ow
 
 **Components** (`literals`, `pageHeader`) — pass `.` (full context), `relationships` takes `(dict "page" .)`; all three issue their own SPARQL queries internally.
 
-**Partials** (`sparqlTable`, `sparqlAsyncTable`, `sparqlCube`, `sparqlGrid`, `sparqlTree`, `sparqlLazyTree`, `sparqlFlow`, `sparqlGraph`, `schemaGraph`, `sparqlMetric`) — pass `(dict ...)` with the query result and display options.
+**Partials** (`sparqlTable`, `sparqlAsyncTable`, `propertyTable`, `sparqlCube`, `sparqlGrid`, `sparqlTree`, `sparqlLazyTree`, `sparqlFlow`, `sparqlGraph`, `schemaGraph`, `sparqlMetric`) — pass `(dict ...)` with the query result and display options.
 
 ### Card layout: Tabler `row-cards` {#card-layout}
 
@@ -577,6 +577,53 @@ partial's header). Layout is Pele's own; there is no ELK. Nodes link to their re
 page, and colours follow the light/dark theme unless a `classDef` fixes them. Give
 `classDef` font sizes in `px`: Pele ignores `pt` when it sizes a node.
 
+### `propertyTable`
+
+The instances of a class with **properties as columns**. There is no query to write:
+the template seeds a property list, the server generates the SPARQL
+(`internal/proptable`), and the user adds or removes columns from the card menu
+(*Add/remove columns*), including properties of directly linked entities. The choice
+is kept in the browser per endpoint, class and table id.
+
+Prefer it over `sparqlAsyncTable` for a plain list of instances. Keep
+`sparqlAsyncTable` when a column is computed — an aggregate, a `BIND`, a value picked
+by a sibling triple — or when the rows are not the instances of one class: no
+property path expresses those.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `id` | `string` | required | Table id; names the `<sparql-columns for>` block with the seed columns. |
+| `iri` | `string` | required | The class. |
+| `title` / `icon` | `string` | — | Card heading and Lucide icon. |
+| `keyLabel` | `string` | `"Name"` | Header of the first column, which shows each entity's label and icon. |
+| `max` | `int` | `20000` | Entities loaded at most. |
+
+```html
+<sparql-columns for="people" external>
+  <sparql-column var="gender" label="Gender" path="schema:gender"></sparql-column>
+  <sparql-column var="city"   label="City" path="schema:address/schema:addressLocality"></sparql-column>
+</sparql-columns>
+{{ template "propertyTable" (dict "id" "people" "iri" .ResourceIRI "title" "People" "icon" "users") }}
+```
+
+`external` tells the startup check that no `<sparql-async>` carries the id. Every
+column needs a `path`; `label`, `tip`, `type`, `filter` and `width` work as
+[below](#declaring-columns), in declaration order, and every column gets a filter.
+The other attributes have no effect here.
+
+- **Several values share a cell.** The endpoint returns flat rows and the browser
+  groups them. Sorting or grouping by a multi-valued column ungroups that column, one
+  row per value; sorting by another column groups it again.
+- **Another language beats an empty cell.** Values show in the page language or
+  untagged. An entity with neither gets its one best value in another language, ranked
+  like a label. A column whose first 1000 empty cells have none is left as it is.
+- **An empty default column is hidden** when the whole class is loaded and the user has
+  not changed the columns, so a generic seed list does not clutter a class.
+- **Filters and search combine.** Column filters are ANDed, the search box is an OR
+  over the label and every column shown. While the class is loaded whole
+  they run in the browser; above `max` the server applies them over the full class
+  (the search box on Enter).
+
 ### `sparqlAsyncTable`
 
 A `sparqlTable` that is fetched **after** the page renders, so a slow or large query
@@ -618,7 +665,7 @@ above are table-wide settings only.
 size threshold is rendered as a bounded fetch with all-local interaction and a "Search
 all" server rebuild; everything else renders inline. Authors do not choose the mode.
 
-### Declaring columns
+### Declaring columns {#declaring-columns}
 
 A table's columns are described by `<sparql-column>` elements, nested in a
 `<sparql-columns for="<queryId>">` container that names the base query once:

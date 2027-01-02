@@ -373,6 +373,49 @@ func facetBlock(root string, con FacetConstraint, p FacetProvider) (string, erro
 	return existsBlock(keyVar, con, fv, p)
 }
 
+// MemberFilter builds one constraint as a single FILTER on the entity ?keyVar,
+// for a caller that generates its query instead of rewriting a declared one
+// (internal/proptable). Spec.Path must be set. Returns "" when the constraint
+// carries no usable value.
+//
+// It differs from facetBlock in two ways. "(no value)" is ORed inside the FILTER,
+// not as a UNION of filter-only groups, whose branches are evaluated without the
+// entity bound. And a non-IRI select compares STR(), so a picked value also
+// matches language-tagged and typed literals.
+func MemberFilter(keyVar string, con FacetConstraint) (string, error) {
+	if err := sparql.ValidateVarName(keyVar); err != nil {
+		return "", err
+	}
+	if strings.TrimSpace(con.Spec.Path) == "" {
+		return "", fmt.Errorf("facet %q: a property path is required", con.Spec.Var)
+	}
+	fv := facetValueVar(con.Spec)
+	tested := fv
+	if con.Spec.Control == ControlSelect && con.Spec.Type != TypeIRI {
+		tested = "STR(" + fv + ")"
+	}
+	var expr string
+	var err error
+	if con.Spec.Control == ControlText {
+		if len(con.Values) > 0 && strings.TrimSpace(con.Values[0]) != "" {
+			expr = PortableTextExpr(fv, strings.TrimSpace(con.Values[0]))
+		}
+	} else if expr, err = valueExpr(tested, con); err != nil {
+		return "", err
+	}
+	var parts []string
+	if expr != "" {
+		parts = append(parts, fmt.Sprintf("EXISTS { ?%s %s %s . FILTER(%s) }", keyVar, con.Spec.Path, fv, expr))
+	}
+	if con.HasNoValue() {
+		parts = append(parts, fmt.Sprintf("NOT EXISTS { ?%s %s %s }", keyVar, con.Spec.Path, fv))
+	}
+	if len(parts) == 0 {
+		return "", nil
+	}
+	return "FILTER(" + strings.Join(parts, " || ") + ")", nil
+}
+
 // existsBlock builds the FILTER EXISTS { ?key <path> ?fv . <clause> } for the
 // concrete (non-sentinel) part of a constraint, or "" when there is nothing to
 // constrain.

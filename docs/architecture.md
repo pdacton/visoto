@@ -122,6 +122,7 @@ Both behaviours come from the same `resolveEndpoint(useCookie bool)` middleware 
 | `rightSidebarOpen` | Whether the right sidebar panel is open. |
 | `rightSidebarWidth` | Saved pixel width of the right sidebar after resizing. |
 | `visoto-otto-<slug>` | The conversation with Otto, one per endpoint. |
+| `vs-property-columns:<endpoint>:<class>:<id>` | Columns the user picked in a `propertyTable`. Absent while the default columns are shown. |
 | `tabulator-groupby-<id>` | Last selected group-by column for each `sparqlTable` instance. |
 | `flow-height-<id>` | Saved height for each `sparqlFlow` diagram card. |
 | `flow-direction-<id>` | Saved flow direction (`"LR"`/`"TD"`/`"RL"`/`"BT"`) for each `sparqlFlow` diagram. |
