@@ -66,18 +66,13 @@ func transformIRIsToLinks(text string) string {
 		return match
 	})
 
-	// Handle bare URIs not inside markdown links
-	bareUriPattern := regexp.MustCompile(`(^|[\s])(https?://[^\s)\]]+)([\s.,;!?]|$)`)
+	// Handle bare URIs not inside markdown links. Punctuation that ends the
+	// URI belongs to the sentence ("… see https://ex.test/a."), not the link.
+	bareUriPattern := regexp.MustCompile(`(^|\s)(https?://[^\s)\]]+)`)
 	result = bareUriPattern.ReplaceAllStringFunc(result, func(match string) string {
 		submatches := bareUriPattern.FindStringSubmatch(match)
-		if len(submatches) == 4 {
-			prefix := submatches[1]
-			uri := submatches[2]
-			suffix := submatches[3]
-			label := extractLabel(uri)
-			return fmt.Sprintf("%s[%s](%s)%s", prefix, label, sparql.ResourceHref(uri), suffix)
-		}
-		return match
+		uri := strings.TrimRight(submatches[2], ".,;:!?")
+		return fmt.Sprintf("%s[%s](%s)%s", submatches[1], extractLabel(uri), sparql.ResourceHref(uri), submatches[2][len(uri):])
 	})
 
 	return result
