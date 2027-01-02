@@ -747,9 +747,8 @@ suggests. One question decides it: **can local filtering answer authoritatively?
 Whenever the loaded rows *are* the whole answer, **every column gets a funnel
 automatically** — its control inferred from the data (a select for a small controlled
 vocabulary, a range for numbers and dates, a text box otherwise) — and it filters those
-rows locally. Columns also feed the global search box, and Tabulator's own per-column
-input row is still there behind the card menu's *Show column filters*. So no declaration
-is needed to filter at all: a `<sparql-column>` there only adds a `label`, a `tip`, a
+rows locally. Columns also feed the global search box. So no declaration is
+needed to filter at all: a `<sparql-column>` there only adds a `label`, a `tip`, a
 `type` override, or a pinned control. That covers `sparqlTable` always (it is entirely
 local), and `sparqlAsyncTable` whenever its working set holds the whole class.
 

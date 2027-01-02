@@ -108,9 +108,6 @@
             </a>
             <ul class="dropdown-menu dropdown-menu-end">
               {{ if $hasResults }}
-                <li><h6 class="dropdown-header">{{ t "table.advancedSearch" "Advanced Search" }}</h6></li>
-                <li><a class="dropdown-item" id="toggle-filters-{{ $id }}" href="#"><i data-lucide="list-filter" style="width:1em;height:1em;"></i> <span id="toggle-filters-label-{{ $id }}">{{ t "table.showColumnFilters" "Show column filters" }}</span></a></li>
-                <li><hr class="dropdown-divider"></li>
                 <li><h6 class="dropdown-header">{{ if $workingSet }}{{ t "table.downloadLoadedSet" "Download (loaded set)" }}{{ else }}{{ t "table.download" "Download" }}{{ end }}</h6></li>
                 <li><a class="dropdown-item download-csv-{{ $id }}" href="#"><i data-lucide="file-text" style="width:1em;height:1em;"></i> {{ t "format.csv" "CSV" }}</a></li>
                 <li><a class="dropdown-item download-json-{{ $id }}" href="#"><i data-lucide="braces" style="width:1em;height:1em;"></i> {{ t "format.json" "JSON" }}</a></li>

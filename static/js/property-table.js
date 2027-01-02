@@ -120,7 +120,8 @@
       paginationSizeSelector: [10, 50, 100],
       paginationCounter: 'rows',
       langs: CELLS.paginationLangs(),
-      placeholder: vsT('js.property.noRows', 'No matching entries'),
+      // Blank until the first load is done: the status bar says what is going on.
+      placeholder: CELLS.placeholder(function () { return builtOnce; }),
       columns: [],
       data: []
     });
@@ -452,7 +453,9 @@
           }), null, 2), 'application/json');
         }, name + '.json');
       } else if (action === 'xlsx') {
-        table.download('xlsx', name + '.xlsx', { sheetName: name.replace(/[\\/?*[\]:]/g, ' ').slice(0, 31) });
+        CELLS.withXLSX(table, function () {
+          table.download('xlsx', name + '.xlsx', { sheetName: name.replace(/[\\/?*[\]:]/g, ' ').slice(0, 31) });
+        });
       } else if (action === 'endpoint' && query) {
         window.open('https://yasgui.triply.cc/#query=' + encodeURIComponent(query) +
           '&endpoint=' + encodeURIComponent(endpoint), '_blank');
