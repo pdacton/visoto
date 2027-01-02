@@ -369,8 +369,11 @@ the FOAF namespace, so no label would resolve.
 [[application.sparqlEndpoints]]
 name = "Fedlex"
 slug = "fedlex"
-magic_properties = { label = "rdfs:label|skos:prefLabel|schema:name|dct:title" }
+magic_properties = { label = "skos:prefLabel|rdfs:label|dct:title|jolux:title|jolux:eventTitle" }
 ```
+
+A shorter list also makes label queries cheaper, and the endpoint's own title
+properties (`jolux:title` above) can join it.
 
 ---
 
