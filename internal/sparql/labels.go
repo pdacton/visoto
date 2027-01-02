@@ -137,10 +137,10 @@ var simpleTerm = regexp.MustCompile(`^(?:[A-Za-z][\w.-]*:[\w.-]*|<[^<>"{}|^\x60\
 var langCode = regexp.MustCompile(`^[a-z]{1,8}$`)
 
 // bestProperties returns the ranked candidate predicates of magic property
-// kind: its alternatives in written order. Entries that are not a single
+// kind on an endpoint: its alternatives in written order. Entries that are not a single
 // predicate are skipped with a warning.
-func (p *Preprocessor) bestProperties(kind string) []string {
-	path, ok := p.config.MagicProperties[kind]
+func (p *Preprocessor) bestProperties(kind, endpointURL string) []string {
+	path, ok := p.magicFor(endpointURL)[kind]
 	if !ok && kind == "label" {
 		path = DefaultLabelPath
 	}
@@ -187,8 +187,14 @@ func (p *Preprocessor) rankLanguages(requested []string) []string {
 // buildBestQuery returns, for each IRI, its single best value among props:
 // ranked by language (the order of languages, then anything else), then by
 // property (the order of props). Ranks are fixed-width two-digit numbers
-// concatenated ahead of the value, so MIN() picks the winner and SUBSTR strips
-// the four rank characters again.
+// concatenated ahead of the value, so MIN() picks the winner; stripRanks removes
+// them again.
+//
+// Two shapes to keep away from, both for Fedlex. A second VALUES list, pairing
+// each property with its rank, makes Virtuoso hang even for two IRIs; hence one
+// UNION branch per property, which GraphDB also runs over twice as fast. And
+// 1/0, as the error that lets COALESCE fall through to the next language, is
+// taken for an attack by the firewall in front of the store; hence nested IFs.
 func buildBestQuery(iris, props, languages []string) string {
 	if len(iris) == 0 || len(props) == 0 {
 		return ""
@@ -206,44 +212,39 @@ func buildBestQuery(iris, props, languages []string) string {
 	}
 	values.WriteString("}")
 
-	// VALUES can only hold terms, so a lone property path is written in place.
-	pattern := "?iri " + props[0] + " ?val .\n      BIND (\"00\" AS ?pRank)"
-	if len(props) > 1 || simpleTerm.MatchString(props[0]) {
-		var propRows strings.Builder
-		for i, prop := range props {
-			fmt.Fprintf(&propRows, "        (%s \"%02d\")\n", prop, i)
-		}
-		pattern = "VALUES (?prop ?pRank) {\n" + propRows.String() + "      }\n      ?iri ?prop ?val ."
+	branches := make([]string, len(props))
+	for i, prop := range props {
+		branches[i] = fmt.Sprintf(`{ ?iri %s ?val . BIND ("%02d" AS ?pRank) }`, prop, i)
 	}
 
-	var langRungs strings.Builder
-	for i, code := range languages {
+	langRank := `"99"`
+	for i := len(languages) - 1; i >= 0; i-- {
 		cond := `?lang = ""`
-		if code != "" {
+		if code := languages[i]; code != "" {
 			cond = fmt.Sprintf(`?lang = "%s" || STRSTARTS(?lang, "%s-")`, code, code)
 		}
-		fmt.Fprintf(&langRungs, "          IF(%s, \"%02d\", 1/0),\n", cond, i)
+		langRank = fmt.Sprintf("IF(%s, \"%02d\",\n      %s)", cond, i, langRank)
 	}
 
-	return fmt.Sprintf(`SELECT ?iri ?label WHERE {
+	return fmt.Sprintf(`SELECT ?iri (MIN(?ranked) AS ?best) WHERE {
   %s
-  {
-    SELECT ?iri (MIN(?ranked) AS ?best) WHERE {
-      %s
-      %s
-      # Some sources publish an empty literal (LINDAS ships blank English
-      # schema:name values on popular-vote titles); MIN() would prefer it.
-      FILTER (STR(?val) != "")
-      BIND (LCASE(lang(?val)) AS ?lang)
-      BIND (COALESCE(
-%s          "99"
-        ) AS ?lRank)
-      BIND (CONCAT(?lRank, ?pRank, STR(?val)) AS ?ranked)
-    }
-    GROUP BY ?iri
-  }
-  BIND (SUBSTR(?best, 5) AS ?label)
-}`, values.String(), values.String(), pattern, langRungs.String())
+  %s
+  # Some sources publish an empty literal (LINDAS ships blank English
+  # schema:name values on popular-vote titles); MIN() would prefer it.
+  FILTER (STR(?val) != "")
+  BIND (LCASE(lang(?val)) AS ?lang)
+  BIND (%s AS ?lRank)
+  BIND (CONCAT(?lRank, ?pRank, STR(?val)) AS ?ranked)
+}
+GROUP BY ?iri`, values.String(), strings.Join(branches, "\n  UNION "), langRank)
+}
+
+// stripRanks removes the four rank digits buildBestQuery puts before a value.
+func stripRanks(ranked string) string {
+	if len(ranked) < 4 {
+		return ""
+	}
+	return ranked[4:]
 }
 
 // ── Label fetching & enrichment ───────────────────────────────────────────────
@@ -294,6 +295,30 @@ func extractLastSegment(iri string) string {
 
 const labelQueryBatchSize = 1000
 
+// maxParallelLookups bounds the label and type batches in flight per endpoint,
+// over all requests. A large table asks for dozens at once, and Fedlex answers
+// that by closing connections, which loses the labels.
+const maxParallelLookups = 4
+
+var (
+	lookupSlotsMu sync.Mutex
+	lookupSlots   = map[string]chan struct{}{} // by endpoint URL; only configured endpoints
+)
+
+// lookup runs one label or type batch, waiting for a free slot first.
+func (p *Preprocessor) lookup(endpointURL, query string) ([]byte, error) {
+	lookupSlotsMu.Lock()
+	slots, ok := lookupSlots[endpointURL]
+	if !ok {
+		slots = make(chan struct{}, maxParallelLookups)
+		lookupSlots[endpointURL] = slots
+	}
+	lookupSlotsMu.Unlock()
+	slots <- struct{}{}
+	defer func() { <-slots }()
+	return p.querySparqlEndpoint(context.Background(), endpointURL, query)
+}
+
 // fetchBestBatch resolves one batch of IRIs (≤ labelQueryBatchSize) into out.
 // IRIs without a value get extractLastSegment when fallback is set, and are
 // left out otherwise; either answer is cached.
@@ -320,7 +345,7 @@ func (p *Preprocessor) fetchBestBatch(kind, endpointURL string, props, iris, lan
 		return
 	}
 	finalizedQuery := p.finalizeQuery(query, "", endpointURL)
-	response, err := p.querySparqlEndpoint(context.Background(), endpointURL, finalizedQuery)
+	response, err := p.lookup(endpointURL, finalizedQuery)
 	var sparqlResp sparqlResponse
 	if err == nil {
 		err = json.Unmarshal(response, &sparqlResp)
@@ -338,10 +363,10 @@ func (p *Preprocessor) fetchBestBatch(kind, endpointURL string, props, iris, lan
 		return
 	}
 
-	// One row per IRI, guaranteed by the GROUP BY in the subquery.
+	// One row per IRI, guaranteed by the GROUP BY.
 	found := make(map[string]bool, len(iris))
 	for _, binding := range sparqlResp.Results.Bindings {
-		value := unwrapQuotes(binding["label"].Value)
+		value := unwrapQuotes(stripRanks(binding["best"].Value))
 		if value == "" {
 			continue
 		}
@@ -395,7 +420,7 @@ func (p *Preprocessor) fetchBest(kind, endpointURL string, props, iris, requeste
 
 // fetchLabels returns IRI → best label; an IRI without one gets its last segment.
 func fetchLabels(p *Preprocessor, endpointURL string, iris []string, languages []string) map[string]string {
-	return p.fetchBest("label", endpointURL, p.bestProperties("label"), iris, languages, true)
+	return p.fetchBest("label", endpointURL, p.bestProperties("label", endpointURL), iris, languages, true)
 }
 
 // ResolveBest returns the single best value of magic property kind ("label",
@@ -403,14 +428,14 @@ func fetchLabels(p *Preprocessor, endpointURL string, iris []string, languages [
 // acceptLanguage. A label falls back to the IRI's last segment; any other kind
 // returns "" when the resource has no value.
 func (p *Preprocessor) ResolveBest(kind, iri, acceptLanguage string) string {
-	return p.fetchBest(kind, p.config.EndpointURL, p.bestProperties(kind), []string{iri}, parseAcceptLanguage(acceptLanguage), kind == "label")[iri]
+	return p.fetchBest(kind, p.config.EndpointURL, p.bestProperties(kind, p.config.EndpointURL), []string{iri}, parseAcceptLanguage(acceptLanguage), kind == "label")[iri]
 }
 
 // ResolvePath returns the single best literal at the end of a property path for
 // each IRI, ranked like a label. An IRI without one is left out. path may use
 // visoto: magic properties; only a plain alternation is ranked by property.
 func (p *Preprocessor) ResolvePath(path string, iris []string, acceptLanguage string) map[string]string {
-	path = p.expandMagicProperties(path)
+	path = p.expandMagicProperties(path, p.config.EndpointURL)
 	return p.fetchBest("path:"+path, p.config.EndpointURL, pathProperties(path), iris, parseAcceptLanguage(acceptLanguage), false)
 }
 

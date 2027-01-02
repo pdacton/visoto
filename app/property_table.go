@@ -66,7 +66,7 @@ func propertyTableRequest(c *gin.Context) (req proptable.Request, freeText bool,
 	if req.Class, err = sparql.ParseIRI(c.Query("iri")); err != nil {
 		return req, false, err
 	}
-	req.LabelPath = labelPath()
+	req.LabelPath = labelPath(c)
 	req.Term = strings.TrimSpace(c.Query("q"))
 	req.Max = defaultMaxWorkingSet
 	if m, mErr := strconv.Atoi(c.Query("max")); mErr == nil && m > 0 && m < req.Max {
@@ -274,8 +274,8 @@ func propertyColumnsHandler(c *gin.Context) {
 			Subjects: subjects, Min: b["min"].Value, Max: b["max"].Value})
 	}
 	prefixes := cfg.PrefixesFor(activeEndpointURL(c))
-	picked := proptable.AutoColumns(stats, alternativeIRIs(labelPath(), prefixes),
-		alternativeIRIs(cfg.RDF.MagicProperties["identifier"], prefixes))
+	picked := proptable.AutoColumns(stats, alternativeIRIs(labelPath(c), prefixes),
+		alternativeIRIs(cfg.MagicPropertiesFor(activeEndpointURL(c))["identifier"], prefixes))
 	columns := make([]autoColumn, 0, len(picked))
 	for _, p := range picked {
 		columns = append(columns, autoColumn{ID: p.IRI, Label: p.Label})
