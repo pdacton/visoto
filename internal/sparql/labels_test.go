@@ -220,13 +220,13 @@ func TestBestProperties(t *testing.T) {
 		"label":       "schema:name | rdfs:label|<http://ex.org/t>",
 		"description": "rdfs:comment|schema:address/schema:name",
 	}})
-	if got := strings.Join(p.bestProperties("label"), ","); got != "schema:name,rdfs:label,<http://ex.org/t>" {
+	if got := strings.Join(p.bestProperties("label", ""), ","); got != "schema:name,rdfs:label,<http://ex.org/t>" {
 		t.Errorf("bestProperties(label) = %q", got)
 	}
-	if got := strings.Join(p.bestProperties("description"), ","); got != "rdfs:comment" {
+	if got := strings.Join(p.bestProperties("description", ""), ","); got != "rdfs:comment" {
 		t.Errorf("bestProperties(description) = %q, want the path dropped", got)
 	}
-	if got := New(QueryInput{}).bestProperties("label"); strings.Join(got, "|") != DefaultLabelPath {
+	if got := New(QueryInput{}).bestProperties("label", ""); strings.Join(got, "|") != DefaultLabelPath {
 		t.Errorf("bestProperties without config = %v, want the default path", got)
 	}
 }
@@ -240,17 +240,26 @@ func TestBuildBestQuery(t *testing.T) {
 	q := buildBestQuery([]string{"http://ex.org/a"}, []string{"rdfs:label", "schema:name"}, []string{"en", ""})
 	for _, want := range []string{
 		"VALUES ?iri { <http://ex.org/a> }",
-		`(rdfs:label "00")`,
-		`(schema:name "01")`,
-		`IF(?lang = "en" || STRSTARTS(?lang, "en-"), "00", 1/0)`,
-		`IF(?lang = "", "01", 1/0)`,
+		`{ ?iri rdfs:label ?val . BIND ("00" AS ?pRank) }`,
+		`UNION { ?iri schema:name ?val . BIND ("01" AS ?pRank) }`,
+		`IF(?lang = "en" || STRSTARTS(?lang, "en-"), "00",`,
+		`IF(?lang = "", "01",`,
 		`"99"`,
 		"CONCAT(?lRank, ?pRank, STR(?val))",
-		"SUBSTR(?best, 5)",
 	} {
 		if !strings.Contains(q, want) {
 			t.Errorf("buildBestQuery missing %q:\n%s", want, q)
 		}
+	}
+	// Both break Fedlex; see buildBestQuery.
+	if strings.Contains(q, "1/0") || strings.Count(q, "VALUES") != 1 {
+		t.Errorf("want no 1/0 and a single VALUES:\n%s", q)
+	}
+	if got := stripRanks("0102Bern"); got != "Bern" {
+		t.Errorf("stripRanks = %q", got)
+	}
+	if got := stripRanks(""); got != "" {
+		t.Errorf("stripRanks of nothing = %q", got)
 	}
 }
 
@@ -316,5 +325,22 @@ func TestPathProperties(t *testing.T) {
 	q := buildBestQuery([]string{"http://ex/e"}, []string{"<http://ex/a>/<http://ex/b>"}, []string{"en"})
 	if !strings.Contains(q, "?iri <http://ex/a>/<http://ex/b> ?val .") || strings.Contains(q, "?prop") {
 		t.Errorf("a path must be written in place, got\n%s", q)
+	}
+}
+
+// An endpoint's own magic properties apply to its label lookups and to
+// visoto: tokens, and to no other endpoint.
+func TestEndpointMagicProperties(t *testing.T) {
+	p := New(QueryInput{
+		MagicProperties:         map[string]string{"label": "rdfs:label|foaf:name"},
+		EndpointMagicProperties: map[string]map[string]string{"http://a/": {"label": "rdfs:label"}},
+	})
+	for url, want := range map[string]string{"http://a/": "rdfs:label", "http://b/": "rdfs:label|foaf:name"} {
+		if got := strings.Join(p.bestProperties("label", url), "|"); got != want {
+			t.Errorf("bestProperties on %s = %q, want %q", url, got, want)
+		}
+		if got := p.expandMagicProperties("?s visoto:label ?l", url); got != "?s ("+want+") ?l" {
+			t.Errorf("expansion on %s = %q", url, got)
+		}
 	}
 }
