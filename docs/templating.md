@@ -596,7 +596,8 @@ property path expresses those.
 | `iri` | `string` | required | The class. |
 | `title` / `icon` | `string` | — | Card heading and Lucide icon. |
 | `keyLabel` | `string` | `"Name"` | Header of the first column, which shows each entity's label and icon. |
-| `max` | `int` | `20000` | Entities loaded at most. |
+| `max` | `int` | `20000` | Entities loaded at most. An endpoint can set a lower cap (`property_table_rows` in `visoto.config`). |
+| `autoColumns` | `bool` | `false` | Choose the columns to start with from the data (below). |
 
 ```html
 <sparql-columns for="people" external>
@@ -611,6 +612,12 @@ column needs a `path`; `label`, `tip`, `type`, `filter` and `width` work as
 [below](#declaring-columns), in declaration order, and every column gets a filter.
 The other attributes have no effect here.
 
+- **`autoColumns`** suits a page that serves any class. Up to 8 columns are chosen from
+  a sample of 1000 entities: an identifier property if the class has one, then the
+  most used properties. Left out are names, `rdf:type`, blank nodes, properties on
+  fewer than half of the entities or with the same value everywhere, and more than two
+  dates. The declared columns only show when the choice fails or takes over 5
+  seconds; the column picker does not offer them.
 - **Several values share a cell.** The endpoint returns flat rows and the browser
   groups them. Sorting or grouping by a multi-valued column ungroups that column, one
   row per value; sorting by another column groups it again.

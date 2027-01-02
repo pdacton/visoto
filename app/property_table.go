@@ -8,9 +8,11 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/pdacton/visoto/internal/column"
+	"github.com/pdacton/visoto/internal/config"
 	"github.com/pdacton/visoto/internal/facet"
 	"github.com/pdacton/visoto/internal/parser"
 	"github.com/pdacton/visoto/internal/proptable"
@@ -67,8 +69,11 @@ func propertyTableRequest(c *gin.Context) (req proptable.Request, freeText bool,
 	req.LabelPath = labelPath(c)
 	req.Term = strings.TrimSpace(c.Query("q"))
 	req.Max = defaultMaxWorkingSet
-	if m, mErr := strconv.Atoi(c.Query("max")); mErr == nil && m > 0 && m < req.Max {
-		req.Max = m
+	if m, mErr := strconv.Atoi(c.Query("max")); mErr == nil && m > 0 {
+		req.Max = min(req.Max, m)
+	}
+	if ep := activeEndpoint(c); ep != nil && ep.PropertyTableRows > 0 {
+		req.Max = min(req.Max, ep.PropertyTableRows)
 	}
 	freeText = req.Term != ""
 
@@ -117,7 +122,7 @@ func servePropertyTable(c *gin.Context, req proptable.Request, query string, cac
 	res, err := preprocessor.ExecuteQueryWithContext(ctx, query, true, lang, "", sparql.WithTypes())
 	if err != nil {
 		c.Header("Cache-Control", "no-store")
-		c.JSON(http.StatusOK, gin.H{"error": err.Error(), "query": res.Query})
+		c.JSON(http.StatusOK, gin.H{"error": err.Error(), "query": res.Query, "endpoint": res.Endpoint})
 		return
 	}
 	table := proptable.Pack(res, len(req.Columns))
@@ -135,7 +140,8 @@ func servePropertyTable(c *gin.Context, req proptable.Request, query string, cac
 		c.Header("Cache-Control", "no-store")
 	}
 	c.JSON(http.StatusOK, gin.H{
-		"table": table, "total": total, "complete": complete, "icons": res.Icons, "query": res.Query,
+		"table": table, "total": total, "complete": complete, "icons": res.Icons,
+		"query": res.Query, "endpoint": res.Endpoint,
 	})
 }
 
@@ -224,6 +230,70 @@ func propertyListHandler(c *gin.Context) {
 	}
 	markCacheable(c)
 	c.JSON(http.StatusOK, gin.H{"properties": props, "sampled": sampled})
+}
+
+// autoColumnsTimeout bounds the column choice, which the table waits for. Past it
+// the page shows its declared columns.
+const autoColumnsTimeout = 5 * time.Second
+
+// autoColumn is one chosen column; ID is what ?col= takes.
+type autoColumn struct {
+	ID    string `json:"id"`
+	Label string `json:"label"`
+}
+
+// propertyColumnsHandler serves GET /api/property-table/:id/columns — the columns
+// to start with on a class nobody chose any for (proptable.AutoColumns).
+func propertyColumnsHandler(c *gin.Context) {
+	fail := func(status int, err error) {
+		c.Header("Cache-Control", "no-store")
+		c.JSON(status, gin.H{"error": err.Error()})
+	}
+	class, err := sparql.ParseIRI(c.Query("iri"))
+	if err != nil {
+		fail(http.StatusBadRequest, err)
+		return
+	}
+	query, err := proptable.AutoColumnsQuery(class)
+	if err != nil {
+		fail(http.StatusBadRequest, err)
+		return
+	}
+	ctx, cancel := context.WithTimeout(c.Request.Context(), min(autoColumnsTimeout, cfg.GetTimeout()))
+	defer cancel()
+	res, err := prepareQueryInputs(c).ExecuteQueryWithContext(ctx, query, true, queryLang(c), "")
+	if err != nil {
+		fail(http.StatusOK, err)
+		return
+	}
+	stats := make([]proptable.PropertyStat, 0, len(res.Bindings))
+	for _, b := range res.Bindings {
+		p := b["property"]
+		if _, err := sparql.ParseIRI(p.Value); err != nil {
+			continue // an aggregate over nothing, or unusable as a column
+		}
+		subjects, _ := strconv.Atoi(b["subjects"].Value)
+		stats = append(stats, proptable.PropertyStat{IRI: p.Value, Label: p.DisplayText,
+			Subjects: subjects, Min: b["min"].Value, Max: b["max"].Value})
+	}
+	prefixes := cfg.PrefixesFor(activeEndpointURL(c))
+	picked := proptable.AutoColumns(stats, alternativeIRIs(labelPath(c), prefixes),
+		alternativeIRIs(cfg.MagicPropertiesFor(activeEndpointURL(c))["identifier"], prefixes))
+	columns := make([]autoColumn, 0, len(picked))
+	for _, p := range picked {
+		columns = append(columns, autoColumn{ID: p.IRI, Label: p.Label})
+	}
+	markCacheable(c)
+	c.JSON(http.StatusOK, gin.H{"columns": columns})
+}
+
+// alternativeIRIs is the set of properties in a magic property ("a:b|c:d").
+func alternativeIRIs(path string, prefixes []config.Prefix) map[string]bool {
+	iris := map[string]bool{}
+	for _, alt := range strings.Split(path, "|") {
+		iris[strings.Trim(config.ExpandCURIE(strings.TrimSpace(alt), prefixes), "<>")] = true
+	}
+	return iris
 }
 
 // propertyValuesHandler serves GET /api/property-table/:id/values — the distinct

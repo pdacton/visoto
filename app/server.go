@@ -1098,6 +1098,7 @@ func buildRoutes(router *gin.Engine, d routeDeps, plugins []Plugin) (*routeTable
 	// Backs the propertyTable partial: columns are a property list, not a query.
 	t.GET("/api/property-table/:id", access.Browse, epFromURL, langFromURL, propertyTableHandler)
 	t.GET("/api/property-table/:id/properties", access.Browse, epFromURL, langFromURL, propertyListHandler)
+	t.GET("/api/property-table/:id/columns", access.Browse, epFromURL, langFromURL, propertyColumnsHandler)
 	t.GET("/api/property-table/:id/values", access.Browse, epFromURL, langFromURL, propertyValuesHandler)
 	// The lazy tree's level fetches. One route for every role — see lazy_tree.go.
 	t.GET("/api/lazy-tree/:id/:role", access.Browse, epFromURL, langFromURL, lazyTreeHandler)

@@ -424,13 +424,13 @@ paths:
           schema: { type: string }
         - name: max
           in: query
-          description: Entity cap, clamped to 20000.
+          description: Entity cap, clamped to 20000 or to the endpoint's own lower limit.
           schema: { type: integer, default: 20000, maximum: 20000 }
         - $ref: "#/components/parameters/endpoint"
         - $ref: "#/components/parameters/lang"
       responses:
         "200":
-          description: The table. Only `error` and `query` are set when the query failed.
+          description: The table. Only `error`, `query` and `endpoint` are set when the query failed.
           content:
             application/json:
               schema: { $ref: "#/components/schemas/PropertyTable" }
@@ -464,6 +464,29 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/PropertyList" }
+        "400": { $ref: "#/components/responses/JSONError" }
+
+  /api/property-table/{id}/columns:
+    get:
+      tags: [Tables]
+      summary: Choose the columns a table starts with
+      description: |
+        Up to 8 columns for class `iri`, chosen from a sample of 1000 entities:
+        an identifier if there is one, then the most used properties. Names,
+        properties on fewer than half of the entities or with the same value
+        everywhere, and more than two dates are left out.
+      operationId: propertyTableColumns
+      parameters:
+        - $ref: "#/components/parameters/propertyTableId"
+        - $ref: "#/components/parameters/classIri"
+        - $ref: "#/components/parameters/endpoint"
+        - $ref: "#/components/parameters/lang"
+      responses:
+        "200":
+          description: The columns in display order. Only `error` is set when the query failed or took over 5 seconds.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PropertyColumns" }
         "400": { $ref: "#/components/responses/JSONError" }
 
   /api/property-table/{id}/values:
@@ -1787,6 +1810,7 @@ components:
           description: IRI → resource icon path.
           additionalProperties: { type: string }
         query: { type: string, description: The SPARQL query that was run. }
+        endpoint: { type: string, description: The endpoint the query ran on. }
         error: { type: string }
 
     PropertyList:
@@ -1802,6 +1826,18 @@ components:
               subjects: { type: integer, description: Entities carrying the property. }
               links: { type: boolean, description: Has values that are not literals. }
         sampled: { type: integer, description: Entities looked at. }
+        error: { type: string }
+
+    PropertyColumns:
+      type: object
+      properties:
+        columns:
+          type: array
+          items:
+            type: object
+            properties:
+              id: { type: string, description: "The property IRI, as `col` takes it." }
+              label: { type: string }
         error: { type: string }
 
     FacetValues:

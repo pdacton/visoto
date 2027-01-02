@@ -197,6 +197,9 @@ type SparqlEndpoint struct {
 	// endpoint only, key by key: for a store that rejects or lacks one of the
 	// global alternatives.
 	MagicProperties map[string]string `toml:"magic_properties"`
+	// PropertyTableRows caps the entities a propertyTable loads from this endpoint,
+	// for a store that delivers large results slowly. 0 means no cap of its own.
+	PropertyTableRows int `toml:"property_table_rows"`
 	// ParsedPrefixes is the global prefix list merged with Prefixes (set by Load).
 	ParsedPrefixes []Prefix `toml:"-" json:"-"`
 }
