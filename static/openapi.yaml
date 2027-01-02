@@ -424,7 +424,7 @@ paths:
           schema: { type: string }
         - name: max
           in: query
-          description: Entity cap, clamped to 20000.
+          description: Entity cap, clamped to 20000 or to the endpoint's own lower limit.
           schema: { type: integer, default: 20000, maximum: 20000 }
         - $ref: "#/components/parameters/endpoint"
         - $ref: "#/components/parameters/lang"

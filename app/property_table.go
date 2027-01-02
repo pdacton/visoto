@@ -69,8 +69,11 @@ func propertyTableRequest(c *gin.Context) (req proptable.Request, freeText bool,
 	req.LabelPath = labelPath(c)
 	req.Term = strings.TrimSpace(c.Query("q"))
 	req.Max = defaultMaxWorkingSet
-	if m, mErr := strconv.Atoi(c.Query("max")); mErr == nil && m > 0 && m < req.Max {
-		req.Max = m
+	if m, mErr := strconv.Atoi(c.Query("max")); mErr == nil && m > 0 {
+		req.Max = min(req.Max, m)
+	}
+	if ep := activeEndpoint(c); ep != nil && ep.PropertyTableRows > 0 {
+		req.Max = min(req.Max, ep.PropertyTableRows)
 	}
 	freeText = req.Term != ""
 

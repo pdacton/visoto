@@ -596,7 +596,7 @@ property path expresses those.
 | `iri` | `string` | required | The class. |
 | `title` / `icon` | `string` | — | Card heading and Lucide icon. |
 | `keyLabel` | `string` | `"Name"` | Header of the first column, which shows each entity's label and icon. |
-| `max` | `int` | `20000` | Entities loaded at most. |
+| `max` | `int` | `20000` | Entities loaded at most. An endpoint can set a lower cap (`property_table_rows` in `visoto.config`). |
 | `autoColumns` | `bool` | `false` | Choose the columns to start with from the data (below). |
 
 ```html

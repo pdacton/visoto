@@ -172,6 +172,7 @@ Each `[[application.sparqlEndpoints]]` block defines one entry in the endpoint-s
 | `class_stats_from` | string | — | Slug of an endpoint with `class_stats = true` whose counts this endpoint serves — for a cached twin of the same store (`lindas-cached` → `lindas-prod`), so it is not counted twice. Startup fails if the slug does not name a collecting endpoint. |
 | `prefixes` | list of strings | — | Redeclares [`[rdf] prefixes`](#rdf) for this endpoint only, in the same formats. See [Per-endpoint prefixes](#endpoint-prefixes). |
 | `magic_properties` | table | — | Replaces [`[rdf.magic_properties]`](#magic-properties) entries for this endpoint only. |
+| `property_table_rows` | int | — | Entities a [`propertyTable`](templating.md) loads at most from this endpoint, for a store that delivers large results slowly. Filters and search still cover the whole class. |
 | `export_provider` | string | auto | Overrides how named-graph export is performed: `"graphdb"`, `"gsp"` (Graph Store Protocol) or `"construct"`. Autodetected when omitted. |
 | `access_token` | string | — | Bearer token for write operations (upload, graph deletion). Takes precedence over `username`/`password`. |
 | `username` / `password` | string | — | Basic-auth credentials for write operations, used only when `access_token` is absent. |
