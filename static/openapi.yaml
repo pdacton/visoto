@@ -430,7 +430,7 @@ paths:
         - $ref: "#/components/parameters/lang"
       responses:
         "200":
-          description: The table. Only `error` and `query` are set when the query failed.
+          description: The table. Only `error`, `query` and `endpoint` are set when the query failed.
           content:
             application/json:
               schema: { $ref: "#/components/schemas/PropertyTable" }
@@ -1787,6 +1787,7 @@ components:
           description: IRI → resource icon path.
           additionalProperties: { type: string }
         query: { type: string, description: The SPARQL query that was run. }
+        endpoint: { type: string, description: The endpoint the query ran on. }
         error: { type: string }
 
     PropertyList:

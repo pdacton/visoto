@@ -409,7 +409,6 @@
 "action.apply" = "Anwenden"
 "action.cancel" = "Abbrechen"
 "action.close" = "Schliessen"
-"query.copy" = "Abfrage kopieren"
 "table.addRemoveColumns" = "Spalten hinzufügen/entfernen"
 "table.allProperties" = "Eigenschaften in den Daten"
 "table.currentColumns" = "Aktuelle und Standardspalten"

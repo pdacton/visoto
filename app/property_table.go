@@ -117,7 +117,7 @@ func servePropertyTable(c *gin.Context, req proptable.Request, query string, cac
 	res, err := preprocessor.ExecuteQueryWithContext(ctx, query, true, lang, "", sparql.WithTypes())
 	if err != nil {
 		c.Header("Cache-Control", "no-store")
-		c.JSON(http.StatusOK, gin.H{"error": err.Error(), "query": res.Query})
+		c.JSON(http.StatusOK, gin.H{"error": err.Error(), "query": res.Query, "endpoint": res.Endpoint})
 		return
 	}
 	table := proptable.Pack(res, len(req.Columns))
@@ -135,7 +135,8 @@ func servePropertyTable(c *gin.Context, req proptable.Request, query string, cac
 		c.Header("Cache-Control", "no-store")
 	}
 	c.JSON(http.StatusOK, gin.H{
-		"table": table, "total": total, "complete": complete, "icons": res.Icons, "query": res.Query,
+		"table": table, "total": total, "complete": complete, "icons": res.Icons,
+		"query": res.Query, "endpoint": res.Endpoint,
 	})
 }
 

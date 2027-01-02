@@ -409,7 +409,6 @@
 "action.apply" = "Appliquer"
 "action.cancel" = "Annuler"
 "action.close" = "Fermer"
-"query.copy" = "Copier la requête"
 "table.addRemoveColumns" = "Ajouter/supprimer des colonnes"
 "table.allProperties" = "Propriétés dans les données"
 "table.currentColumns" = "Colonnes actuelles et par défaut"

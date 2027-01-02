@@ -7,7 +7,8 @@
   do, instantly. Otherwise the loaded rows are only a sample, so filters — and the
   search box, on Enter — go to the server, which applies all of them together
   over the full class (/api/property-table/:id). Until that answer arrives the
-  loaded rows are filtered as a preview.
+  table keeps its rows, so more filters can be entered meanwhile; each one replaces
+  the search under way. Only text typed in the search box previews on loaded rows.
 
   Multi-valued cells are grouped in the browser. Sorting or grouping by such a
   column ungroups it, one row per value; sorting by another column groups it again.
@@ -71,7 +72,7 @@
     // ---- state ----
     var rows = [];              // loaded entities, grouped
     var icons = {};
-    var query = '';
+    var query = '', endpoint = ''; // the last load, for "Execute on endpoint"
     var total = 0;
     var loadedComplete = false; // the loaded rows are every match
     var wholeClass = false;     // … and nothing was filtered: they are the class
@@ -79,6 +80,9 @@
     var searched = '';          // search term submitted to the server
     var busy = '', failure = '';
     var requestNo = 0;
+    var requested = '';         // signature of the latest load
+    var confirmed = {};         // selections as of the last filter change, by field
+    var aborter = null;         // cancels the load under way
     var ungrouped = '';         // field currently shown one row per value
     var groupField = '';
     var builtOnce = false;
@@ -220,14 +224,24 @@
       if (wrap._syncActive) wrap._syncActive();
     }
     function term() { return searchEl.value.trim(); }
+    // The filters entered so far, without one that is still being typed.
+    function committed() {
+      var out = {};
+      [KEY].concat(columns.map(function (c) { return c.field; })).forEach(function (f) {
+        if (confirmed[f]) out[f] = confirmed[f];
+      });
+      return out;
+    }
     function signature(sels, q) { return JSON.stringify([sels, q]); }
 
     function applyLocal() {
-      var sels = selections(), q = term().toLowerCase();
+      // What the server applies is not filtered here as well: that would lose matches
+      // the browser cannot see (a label in another language), and previewing a column
+      // filter on a sample would mostly empty the table under the user's cursor.
+      var sels = wholeClass ? selections() : {};
+      var q = wholeClass || term() !== searched ? term().toLowerCase() : '';
       var names = Object.keys(sels);
-      // Rows the server already filtered by exactly this need no second opinion —
-      // and would lose matches the browser cannot see (a label in another language).
-      if ((!names.length && !q) || applied === signature(sels, term())) {
+      if (!names.length && !q) {
         table.clearFilter();
       } else {
         table.setFilter(function (row) {
@@ -245,28 +259,36 @@
     }
     var filterTimer;
     function filtersChanged() {
+      confirmed = selections();
       applyLocal();
       clearTimeout(filterTimer);
-      if (!wholeClass) filterTimer = setTimeout(load, 400);
+      if (wholeClass) return;
+      filterTimer = setTimeout(function () {
+        // Enter and then leaving the field report the same filter twice.
+        if (signature(committed(), searched) !== requested) load();
+      }, 400);
     }
 
     // ---- loading ----
     function load() {
       clearTimeout(filterTimer);
-      var sels = selections();
+      var sels = committed();
       var q = searched;
       var local = wholeClass; // filters stay in the browser; fetch the class itself
       var params = MODEL.params(columns, local ? {} : sels, local ? '' : q);
       params.iri = CFG.iri;
       if (CFG.max) params.max = CFG.max;
       var no = ++requestNo;
-      var requested = columns.slice();
+      if (aborter) aborter.abort();
+      aborter = new AbortController();
+      requested = signature(sels, q);
+      var shown = columns.slice();
       busy = local || (!q && !Object.keys(sels).length)
         ? vsT('js.table.loading', 'Loading…')
         : vsTf('js.table.searchingAllOnServer', 'Searching all {total} on the server…', { total: total.toLocaleString() });
       failure = '';
       renderStatus();
-      return fetch(VisotoApi.url(routeURL(), params), FACETS.fetchOptions({ headers: { Accept: 'application/json' } }))
+      return fetch(VisotoApi.url(routeURL(), params), FACETS.fetchOptions({ headers: { Accept: 'application/json' }, signal: aborter.signal }))
         .then(function (r) {
           if (!r.ok) throw vsHttpError(r.status);
           return r.json();
@@ -274,22 +296,23 @@
         .then(function (resp) {
           if (no !== requestNo) return; // a newer request is on its way
           busy = '';
-          if (resp.query) query = resp.query;
+          if (resp.query) { query = resp.query; endpoint = resp.endpoint || ''; }
           if (resp.error) throw new Error(resp.error);
           var unfiltered = local || (!q && !Object.keys(sels).length);
-          rows = MODEL.toRows(resp.table, requested.map(function (c) { return c.field; }));
+          rows = MODEL.toRows(resp.table, shown.map(function (c) { return c.field; }));
           Object.assign(icons, resp.icons || {});
           loadedComplete = resp.complete;
           if (unfiltered) { total = resp.total; wholeClass = resp.complete; }
           applied = unfiltered ? '' : signature(sels, q);
           // Columns keep their control unless this load is the first to show them.
-          if (requested.some(function (c) { return !c.spec; }) || !builtOnce) rebuildColumns();
+          if (shown.some(function (c) { return !c.spec; }) || !builtOnce) rebuildColumns();
           return show().then(applyLocal);
         })
         .catch(function (e) {
           if (no !== requestNo) return;
           console.warn('property table:', e);
           busy = '';
+          requested = ''; // entering the same filter again retries
           failure = vsT('js.table.failedToLoad', 'Failed to load data.') + ' ' + e.message;
           // The columns must exist even then, or there is no way to change them back.
           if (!builtOnce) rebuildColumns();
@@ -366,6 +389,7 @@
       searchEl.value = '';
       searched = '';
       controls().forEach(FACETS.clearControl);
+      confirmed = {};
       if (applied || !wholeClass) load(); else applyLocal();
     });
 
@@ -406,7 +430,10 @@
         }, name + '.json');
       } else if (action === 'xlsx') {
         table.download('xlsx', name + '.xlsx', { sheetName: name.replace(/[\\/?*[\]:]/g, ' ').slice(0, 31) });
-      } else if (action === 'copy-query') navigator.clipboard.writeText(query);
+      } else if (action === 'endpoint' && query) {
+        window.open('https://yasgui.triply.cc/#query=' + encodeURIComponent(query) +
+          '&endpoint=' + encodeURIComponent(endpoint), '_blank');
+      }
     });
     table.on('columnMoved', function () {
       var order = table.getColumns().map(function (c) { return c.getField(); });
