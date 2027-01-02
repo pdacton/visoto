@@ -627,6 +627,9 @@
         var left = Math.min(r.right - width, window.innerWidth - width - 8);
         menu.style.left = Math.max(8, left) + 'px';
       }
+      // Results arriving while the menu is open change the page height and can move
+      // the button the menu hangs from.
+      var layoutObserver = new ResizeObserver(function () { positionMenu(); });
       function openMenu() {
         if (open) return;
         open = true;
@@ -638,6 +641,7 @@
         document.addEventListener('keydown', onDocKey, true);
         window.addEventListener('resize', positionMenu);
         window.addEventListener('scroll', positionMenu, true);
+        layoutObserver.observe(document.body);
       }
       function closeMenu() {
         if (!open) return;
@@ -648,6 +652,7 @@
         document.removeEventListener('keydown', onDocKey, true);
         window.removeEventListener('resize', positionMenu);
         window.removeEventListener('scroll', positionMenu, true);
+        layoutObserver.disconnect();
       }
       function onDocDown(e) {
         // Close when clicking outside both the button and the (body-level) menu.
@@ -668,10 +673,19 @@
         closeMenu();
         btn.focus();
       }
+      function toggleMenu() { open ? closeMenu() : openMenu(); }
+      // Opened on press, not on click: pressing here blurs another filter's input,
+      // which applies that filter and can move the header away before the release,
+      // and then no click arrives. Stopped here so that Tabulator does not take the
+      // press for the start of a column drag.
+      btn.addEventListener('mousedown', function (e) {
+        e.stopPropagation();
+        if (e.button === 0) toggleMenu();
+      });
       btn.addEventListener('click', function (e) {
         e.preventDefault();
         e.stopPropagation(); // don't trigger the column's header sort
-        open ? closeMenu() : openMenu();
+        if (e.detail === 0) toggleMenu(); // keyboard: no press came before
       });
 
       wrap.appendChild(dd);

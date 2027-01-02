@@ -13,7 +13,6 @@ package sparql
 // visitor's language, so a German visit warms the cache for a French one.
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"log/slog"
@@ -80,7 +79,7 @@ SELECT ?iri ?type WHERE {
 // parse failure nothing is cached, so the next request retries.
 func fetchTypesBatch(p *Preprocessor, endpointURL string, iris []string, typeMap map[string][]string) {
 	query := p.finalizeQuery(buildTypeQuery(iris), "", endpointURL)
-	response, err := p.querySparqlEndpoint(context.Background(), endpointURL, query)
+	response, err := p.lookup(endpointURL, query)
 	if err != nil {
 		logger.Get().Warn("type query failed, icons will be unresolved",
 			slog.String("error", err.Error()),

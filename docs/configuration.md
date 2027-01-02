@@ -171,6 +171,8 @@ Each `[[application.sparqlEndpoints]]` block defines one entry in the endpoint-s
 | `class_stats` | boolean | `false` | Counts the instances of every used class once a day (07:00 Swiss time — after LINDAS's nightly reloads — plus a catch-up at startup when the last run is over a day old) and keeps the history in `./data/classstats.db`. On GraphDB the counts come from the index statistics, one query per class (≈35 s for all of LINDAS); other stores get a live `COUNT` per class with a 60 s timeout and a 30-minute run budget. Feeds the Graph Explorer class tree, the "Class instances" card on `/monitoring`, the MCP tools `count_instances` / `class_trends`, and `/metrics`. See [Class statistics](#class-statistics). |
 | `class_stats_from` | string | — | Slug of an endpoint with `class_stats = true` whose counts this endpoint serves — for a cached twin of the same store (`lindas-cached` → `lindas-prod`), so it is not counted twice. Startup fails if the slug does not name a collecting endpoint. |
 | `prefixes` | list of strings | — | Redeclares [`[rdf] prefixes`](#rdf) for this endpoint only, in the same formats. See [Per-endpoint prefixes](#endpoint-prefixes). |
+| `magic_properties` | table | — | Replaces [`[rdf.magic_properties]`](#magic-properties) entries for this endpoint only. |
+| `property_table_rows` | int | — | Entities a [`propertyTable`](templating.md) loads at most from this endpoint, for a store that delivers large results slowly. Filters and search still cover the whole class. |
 | `export_provider` | string | auto | Overrides how named-graph export is performed: `"graphdb"`, `"gsp"` (Graph Store Protocol) or `"construct"`. Autodetected when omitted. |
 | `access_token` | string | — | Bearer token for write operations (upload, graph deletion). Takes precedence over `username`/`password`. |
 | `username` / `password` | string | — | Basic-auth credentials for write operations, used only when `access_token` is absent. |
@@ -359,6 +361,20 @@ SELECT ?description WHERE { ?? visoto:description ?description }
 ```
 
 The key `dispLang` is reserved and cannot be used as a magic property name.
+
+An endpoint can replace single entries for itself. Fedlex needs this when `label`
+contains `foaf:name`: the firewall in front of it refuses every request that contains
+the FOAF namespace, so no label would resolve.
+
+```toml
+[[application.sparqlEndpoints]]
+name = "Fedlex"
+slug = "fedlex"
+magic_properties = { label = "skos:prefLabel|rdfs:label|dct:title|jolux:title|jolux:eventTitle" }
+```
+
+A shorter list also makes label queries cheaper, and the endpoint's own title
+properties (`jolux:title` above) can join it.
 
 ---
 

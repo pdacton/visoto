@@ -916,3 +916,22 @@ func TestEndpointPrefixOverridesInverse(t *testing.T) {
 		t.Errorf("endpoint B schema = %q, want the http override", got)
 	}
 }
+
+func TestMagicPropertiesFor(t *testing.T) {
+	c := &Config{
+		RDF: RDFConfig{MagicProperties: map[string]string{"label": "a:b|c:d", "modified": "e:f"}},
+		Application: ApplicationConfig{SparqlEndpoints: []SparqlEndpoint{
+			{URL: "http://own/", MagicProperties: map[string]string{"label": "a:b"}},
+			{URL: "http://plain/"},
+		}},
+	}
+	if got := c.MagicPropertiesFor("http://own/"); got["label"] != "a:b" || got["modified"] != "e:f" {
+		t.Errorf("override not merged: %v", got)
+	}
+	if got := c.MagicPropertiesFor("http://plain/"); got["label"] != "a:b|c:d" {
+		t.Errorf("other endpoint changed: %v", got)
+	}
+	if got := c.RDF.MagicProperties["label"]; got != "a:b|c:d" {
+		t.Errorf("global changed: %q", got)
+	}
+}

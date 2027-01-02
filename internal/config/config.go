@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"fmt"
 	"log/slog"
+	"maps"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -192,6 +193,13 @@ type SparqlEndpoint struct {
 	// queries, magic properties and template resolution — at the https namespace
 	// on an endpoint that uses it, without doubling any query.
 	Prefixes []string `toml:"prefixes"`
+	// MagicProperties optionally replaces [rdf.magic_properties] entries for this
+	// endpoint only, key by key: for a store that rejects or lacks one of the
+	// global alternatives.
+	MagicProperties map[string]string `toml:"magic_properties"`
+	// PropertyTableRows caps the entities a propertyTable loads from this endpoint,
+	// for a store that delivers large results slowly. 0 means no cap of its own.
+	PropertyTableRows int `toml:"property_table_rows"`
 	// ParsedPrefixes is the global prefix list merged with Prefixes (set by Load).
 	ParsedPrefixes []Prefix `toml:"-" json:"-"`
 }
@@ -644,6 +652,29 @@ func (a *ApplicationConfig) EndpointPrefixesMap() map[string][]Prefix {
 		m[ep.URL] = ep.ParsedPrefixes
 	}
 	return m
+}
+
+// EndpointMagicProperties returns, keyed by URL, the merged magic properties of
+// each endpoint that overrides any, for sparql.QueryInput.EndpointMagicProperties.
+func (c *Config) EndpointMagicProperties() map[string]map[string]string {
+	m := make(map[string]map[string]string)
+	for _, ep := range c.Application.SparqlEndpoints {
+		if len(ep.MagicProperties) > 0 {
+			merged := make(map[string]string, len(c.RDF.MagicProperties))
+			maps.Copy(merged, c.RDF.MagicProperties)
+			maps.Copy(merged, ep.MagicProperties)
+			m[ep.URL] = merged
+		}
+	}
+	return m
+}
+
+// MagicPropertiesFor returns the magic properties in effect for an endpoint URL.
+func (c *Config) MagicPropertiesFor(endpointURL string) map[string]string {
+	if merged, ok := c.EndpointMagicProperties()[endpointURL]; ok {
+		return merged
+	}
+	return c.RDF.MagicProperties
 }
 
 // ExpandCURIE expands "name:local" against prefixes. Anything that is not a

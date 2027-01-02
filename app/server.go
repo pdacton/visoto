@@ -276,12 +276,12 @@ func stampEndpointData(c *gin.Context, data *parser.TemplateData) {
 	}
 	data.GraphQueryURL = proxyEndpointURL(c)
 	data.EndpointPrefixes = parser.NewPagePrefixes(cfg.PrefixesFor(activeEndpointURL(c)))
-	data.LabelPath = labelPath()
+	data.LabelPath = labelPath(c)
 }
 
 // labelPath is the "label" magic property: the alternation of name properties.
-func labelPath() string {
-	if path, ok := cfg.RDF.MagicProperties["label"]; ok {
+func labelPath(c *gin.Context) string {
+	if path, ok := cfg.MagicPropertiesFor(activeEndpointURL(c))["label"]; ok {
 		return path
 	}
 	return sparql.DefaultLabelPath
@@ -332,13 +332,14 @@ func prepareQueryInputs(c *gin.Context) *parser.Preprocessor {
 
 	// Create query inputs for preprocessor
 	return parser.New(sparql.QueryInput{
-		EndpointURL:      activeEndpointURL(c),
-		Timeout:          cfg.GetTimeout(),
-		Prefixes:         cfg.RDF.ParsedPrefixes,
-		NamedEndpoints:   namedEndpoints,
-		MagicProperties:  cfg.RDF.MagicProperties,
-		EndpointPrefixes: cfg.Application.EndpointPrefixesMap(),
-		LabelLanguages:   cfg.Application.LanguageCodes(),
+		EndpointURL:             activeEndpointURL(c),
+		Timeout:                 cfg.GetTimeout(),
+		Prefixes:                cfg.RDF.ParsedPrefixes,
+		NamedEndpoints:          namedEndpoints,
+		MagicProperties:         cfg.RDF.MagicProperties,
+		EndpointMagicProperties: cfg.EndpointMagicProperties(),
+		EndpointPrefixes:        cfg.Application.EndpointPrefixesMap(),
+		LabelLanguages:          cfg.Application.LanguageCodes(),
 	})
 }
 
@@ -1097,6 +1098,7 @@ func buildRoutes(router *gin.Engine, d routeDeps, plugins []Plugin) (*routeTable
 	// Backs the propertyTable partial: columns are a property list, not a query.
 	t.GET("/api/property-table/:id", access.Browse, epFromURL, langFromURL, propertyTableHandler)
 	t.GET("/api/property-table/:id/properties", access.Browse, epFromURL, langFromURL, propertyListHandler)
+	t.GET("/api/property-table/:id/columns", access.Browse, epFromURL, langFromURL, propertyColumnsHandler)
 	t.GET("/api/property-table/:id/values", access.Browse, epFromURL, langFromURL, propertyValuesHandler)
 	// The lazy tree's level fetches. One route for every role — see lazy_tree.go.
 	t.GET("/api/lazy-tree/:id/:role", access.Browse, epFromURL, langFromURL, lazyTreeHandler)
@@ -1238,13 +1240,14 @@ func Main(plugins ...Plugin) {
 
 	// Build MCP handler (fixed default endpoint, no per-request cookie logic)
 	mcpPreprocessor := sparql.New(sparql.QueryInput{
-		EndpointURL:      cfg.Application.SparqlEndpoint,
-		Timeout:          cfg.GetTimeout(),
-		Prefixes:         cfg.RDF.ParsedPrefixes,
-		NamedEndpoints:   cfg.Application.GetNamedEndpointsMap(),
-		MagicProperties:  cfg.RDF.MagicProperties,
-		EndpointPrefixes: cfg.Application.EndpointPrefixesMap(),
-		LabelLanguages:   cfg.Application.LanguageCodes(),
+		EndpointURL:             cfg.Application.SparqlEndpoint,
+		Timeout:                 cfg.GetTimeout(),
+		Prefixes:                cfg.RDF.ParsedPrefixes,
+		NamedEndpoints:          cfg.Application.GetNamedEndpointsMap(),
+		MagicProperties:         cfg.RDF.MagicProperties,
+		EndpointMagicProperties: cfg.EndpointMagicProperties(),
+		EndpointPrefixes:        cfg.Application.EndpointPrefixesMap(),
+		LabelLanguages:          cfg.Application.LanguageCodes(),
 	})
 	// The server icon travels in the initialize response as a data URI, so it
 	// needs no public base URL. A missing file only costs the icon.
