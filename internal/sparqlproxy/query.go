@@ -116,13 +116,15 @@ func stripComments(q string) string {
 		case normal:
 			switch {
 			case c == '#':
-				// Comment: skip to end of line, keeping the newline so token
-				// boundaries survive.
-				for i < len(q) && q[i] != '\n' {
+				// Comment: skip to end of line, keeping the line break so
+				// token boundaries survive. SPARQL ends a comment at either
+				// \n or \r; stopping only at \n would let "# x\rINSERT …"
+				// hide an update from this check while the endpoint sees it.
+				for i < len(q) && q[i] != '\n' && q[i] != '\r' {
 					i++
 				}
 				if i < len(q) {
-					b.WriteByte('\n')
+					b.WriteByte(q[i])
 				}
 				continue
 			case c == '<':
