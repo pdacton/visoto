@@ -1,6 +1,6 @@
 # `search.js` calls a bare `bootstrap` global that does not exist
 
-**Status:** Open
+**Status:** Resolved 2026-12-19 (`fix/search-bootstrap-global`): dead code, deleted. `#filter-content` was removed from `search.html` in 6965c79 (2026-02-06), so the block could never run: the filters are always visible. The reachability section below predates that.
 **Component:** search page (`static/js/search.js`)
 **Routes:** `/search`
 
