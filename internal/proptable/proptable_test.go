@@ -115,3 +115,22 @@ func TestPack(t *testing.T) {
 		t.Errorf("got %d keys, %d cells, %d terms: %+v", len(got.Keys), len(got.Cells), len(got.Terms), got)
 	}
 }
+
+func TestFillEmptyCells(t *testing.T) {
+	table := Table{
+		Terms: []sparql.Binding{{Type: "uri", Value: "e1"}, {Type: "uri", Value: "e2"}, {Type: "bnode", Value: "b"}, {Type: "literal", Value: "a"}},
+		Keys:  []int{0, 1, 2},
+		Cells: [][3]int{{0, 1, 3}, {1, 0, 3}},
+	}
+	if got := table.Empty(1); len(got) != 1 || got[0] != "e2" {
+		t.Fatalf("Empty(1) = %v, want [e2]", got)
+	}
+	table.Fill(1, map[string]string{"e2": "deutsch"})
+	last := table.Cells[len(table.Cells)-1]
+	if len(table.Cells) != 3 || last[0] != 1 || last[1] != 1 || table.Terms[last[2]].DisplayText != "deutsch" {
+		t.Errorf("after Fill: %+v", table)
+	}
+	if got := table.Empty(1); len(got) != 0 {
+		t.Errorf("Empty(1) after Fill = %v", got)
+	}
+}

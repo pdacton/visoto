@@ -614,6 +614,9 @@ The other attributes have no effect here.
 - **Several values share a cell.** The endpoint returns flat rows and the browser
   groups them. Sorting or grouping by a multi-valued column ungroups that column, one
   row per value; sorting by another column groups it again.
+- **Another language beats an empty cell.** Values show in the page language or
+  untagged. An entity with neither gets its one best value in another language, ranked
+  like a label. A column whose first 1000 empty cells have none is left as it is.
 - **An empty default column is hidden** when the whole class is loaded and the user has
   not changed the columns, so a generic seed list does not clutter a class.
 - **Filters and search combine.** Column filters are ANDed, the search box is an OR

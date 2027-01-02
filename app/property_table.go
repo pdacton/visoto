@@ -3,13 +3,16 @@ package app
 import (
 	"context"
 	"fmt"
+	"maps"
 	"net/http"
 	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/gin-gonic/gin"
 	"github.com/pdacton/visoto/internal/column"
 	"github.com/pdacton/visoto/internal/facet"
+	"github.com/pdacton/visoto/internal/parser"
 	"github.com/pdacton/visoto/internal/proptable"
 	"github.com/pdacton/visoto/internal/sparql"
 )
@@ -118,6 +121,7 @@ func servePropertyTable(c *gin.Context, req proptable.Request, query string, cac
 		return
 	}
 	table := proptable.Pack(res, len(req.Columns))
+	fillOtherLanguages(&table, req.Columns, preprocessor, lang)
 	complete := len(table.Keys) < req.Max && len(res.Bindings) < proptable.MaxCells
 	total := len(table.Keys)
 	if !complete && req.Term == "" && len(req.Filters) == 0 {
@@ -133,6 +137,41 @@ func servePropertyTable(c *gin.Context, req proptable.Request, query string, cac
 	c.JSON(http.StatusOK, gin.H{
 		"table": table, "total": total, "complete": complete, "icons": res.Icons, "query": res.Query,
 	})
+}
+
+// otherLanguageProbe is how many empty cells of a column are looked up before
+// deciding whether the column has values in other languages at all. Most empty
+// columns have none, and asking for all 20 000 entities of a large class would
+// add many seconds to say so.
+const otherLanguageProbe = 1000
+
+// fillOtherLanguages gives a cell that is empty because its values are all in
+// another language the value a label would get (sparql.Preprocessor.ResolvePath).
+func fillOtherLanguages(table *proptable.Table, cols []proptable.Column, p *parser.Preprocessor, lang string) {
+	found := make([]map[string]string, len(cols))
+	var wg sync.WaitGroup
+	for i, col := range cols {
+		// Only text is language-tagged; "" is a column whose type is not known yet.
+		if col.Type != "" && col.Type != facet.TypeString {
+			continue
+		}
+		iris := table.Empty(i)
+		if len(iris) == 0 {
+			continue
+		}
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			found[i] = p.ResolvePath(col.Path, iris[:min(len(iris), otherLanguageProbe)], lang)
+			if len(found[i]) > 0 && len(iris) > otherLanguageProbe {
+				maps.Copy(found[i], p.ResolvePath(col.Path, iris[otherLanguageProbe:], lang))
+			}
+		}()
+	}
+	wg.Wait()
+	for i, values := range found {
+		table.Fill(i, values)
+	}
 }
 
 // propertyInfo is one property the column picker offers.

@@ -118,6 +118,12 @@ func (p *Preprocessor) ResolveBest(kind, iri, acceptLanguage string) string {
 	return p.sp.ResolveBest(kind, iri, acceptLanguage)
 }
 
+// ResolvePath returns the best literal at the end of a property path for each
+// IRI; see sparql.Preprocessor.ResolvePath.
+func (p *Preprocessor) ResolvePath(path string, iris []string, acceptLanguage string) map[string]string {
+	return p.sp.ResolvePath(path, iris, acceptLanguage)
+}
+
 // FinalizeQuery returns the query as it would be sent to the endpoint (PREFIXes
 // prepended, visoto:dispLang resolved) without executing it.
 func (p *Preprocessor) FinalizeQuery(query string, acceptLanguage string, endpointURL string) string {

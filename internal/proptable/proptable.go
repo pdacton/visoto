@@ -274,3 +274,32 @@ func Pack(res sparql.QueryResult, columns int) Table {
 	}
 	return t
 }
+
+// Empty returns the IRIs of the entities without a value in column col.
+func (t Table) Empty(col int) []string {
+	filled := make([]bool, len(t.Keys))
+	for _, c := range t.Cells {
+		if c[1] == col {
+			filled[c[0]] = true
+		}
+	}
+	var iris []string
+	for row, k := range t.Keys {
+		if !filled[row] && t.Terms[k].Type == "uri" {
+			iris = append(iris, t.Terms[k].Value)
+		}
+	}
+	return iris
+}
+
+// Fill adds one literal per entity IRI to column col.
+func (t *Table) Fill(col int, values map[string]string) {
+	for row, k := range t.Keys {
+		v, ok := values[t.Terms[k].Value]
+		if !ok || t.Terms[k].Type != "uri" {
+			continue
+		}
+		t.Cells = append(t.Cells, [3]int{row, col, len(t.Terms)})
+		t.Terms = append(t.Terms, sparql.Binding{Type: "literal", Value: v, DisplayText: v})
+	}
+}
