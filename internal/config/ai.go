@@ -76,8 +76,8 @@ const (
 // The models a config without an [ai] section gets — what the chat used
 // before models were configurable.
 const (
-	LegacyGeminiModel = "gemini-3.1-flash-lite-preview" // instance key: gemini_api_key
-	LegacyClaudeModel = "claude-opus-5-5"               // the caller's own Anthropic key
+	LegacyGeminiModel = "gemini-3.5-flash-lite" // instance key: gemini_api_key
+	LegacyClaudeModel = "claude-opus-5-6"       // the caller's own Anthropic key
 )
 
 var aiSlugPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*$`)

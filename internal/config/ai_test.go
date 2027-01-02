@@ -36,7 +36,7 @@ byo      = true
 [[ai.models]]
 id        = "gemini-flash"
 provider  = "gemini"
-api_model = "gemini-3.1-flash-lite-preview"
+api_model = "gemini-3.5-flash-lite"
 label     = "Gemini Flash"
 instance  = true
 default   = true

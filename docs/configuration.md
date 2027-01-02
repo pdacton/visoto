@@ -423,6 +423,9 @@ Startup fails on an unknown adapter or provider, a duplicate `id`, a missing
 or invalid default, an `instance` model whose provider has no `key`, or a model
 nobody could use (not `instance` and its provider not `byo`).
 
+`./scripts/check-models.py` reports configured models that are outdated, retired
+or silently redirected by their provider.
+
 ```toml
 [ai.providers.gemini]
 adapter = "gemini"
@@ -439,7 +442,7 @@ byo     = true
 [[ai.models]]
 id        = "gemini-flash"
 provider  = "gemini"
-api_model = "gemini-3.1-flash-lite-preview"
+api_model = "gemini-3.5-flash-lite"
 label     = "Gemini Flash — fast"
 instance  = true
 default   = true

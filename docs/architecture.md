@@ -158,7 +158,7 @@ an edition with user accounts plugs into (`app.Main(plugins...)`):
   handler) and returns 204 or 403.
 - **Chat credentials.** `Host.SetChatCredentials` lets an edition hand the chat
   a caller's own AI key: when it returns an Anthropic key for the request, the
-  chat answers with Claude (`claude-opus-5-5`, `internal/chat/anthropic.go`) on
+  chat answers with Claude (`claude-opus-5-6`, `internal/chat/anthropic.go`) on
   that key instead of the instance's Gemini key. That file is a small client
   over the Messages API, not the official SDK, whose generated package needs
   ~2.3 GB of RAM to compile and stalled image builds on the production host.
