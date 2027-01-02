@@ -71,10 +71,46 @@
     };
   }
 
+  // Tabulator's `placeholder` option: what an empty table says. ready() tells
+  // whether it is empty because nothing matches rather than still loading. The
+  // blank is a space because Tabulator never asks again after an empty string.
+  function placeholder(ready) {
+    return function () {
+      return ready() ? escapeHtml(vsT('js.table.noRows', 'No matching entries')) : ' ';
+    };
+  }
+
+  // SheetJS is large and only an Excel export needs it, so it is loaded on the
+  // first one. base.html holds the tag, with its version and hash, in an inert
+  // <template>. Runs fn once the library is there; a failure shows on the table.
+  var xlsxLoading;
+  function withXLSX(table, fn) {
+    if (!xlsxLoading) {
+      xlsxLoading = new Promise(function (resolve, reject) {
+        var tag = document.getElementById('xlsx-library').content.querySelector('script');
+        var script = document.importNode(tag, true);
+        script.onload = resolve;
+        script.onerror = function () {
+          script.remove();
+          xlsxLoading = null; // the next click tries again
+          reject(new Error('could not load ' + script.src));
+        };
+        document.head.appendChild(script);
+      });
+    }
+    return xlsxLoading.then(fn).catch(function (e) {
+      console.warn('xlsx export:', e);
+      table.alert(escapeHtml(vsT('js.table.exportFailed', 'The Excel export failed.')), 'error');
+      setTimeout(function () { table.clearAlert(); }, 4000);
+    });
+  }
+
   window.VisotoTableCells = {
     escapeHtml: escapeHtml,
     renderBinding: renderBinding,
     headerSortElement: headerSortElement,
-    paginationLangs: paginationLangs
+    paginationLangs: paginationLangs,
+    placeholder: placeholder,
+    withXLSX: withXLSX
   };
 })();

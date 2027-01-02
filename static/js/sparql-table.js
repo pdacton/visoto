@@ -254,12 +254,6 @@
       };
     }
     function plainValueAccessor(value) { return value ? (value.DisplayText || value.Value || '') : ''; }
-    // Per-column header filter: cell values are binding objects, so compare
-    // their plain text (same semantics as the global search box).
-    function bindingHeaderFilter(headerValue, rowValue) {
-      return plainValueAccessor(rowValue).toLowerCase()
-        .indexOf(String(headerValue).toLowerCase()) !== -1;
-    }
     function valueSorter(a, b) {
       var valA = a ? (a.DisplayText || a.Value || '') : '';
       var valB = b ? (b.DisplayText || b.Value || '') : '';
@@ -485,11 +479,7 @@
           variableHeight: isLiteral,
           maxInitialWidth: width ? undefined : capWidth,
           sorter: valueSorter,
-          accessorDownload: plainValueAccessor,
-          // Filter row is hidden until toggled via the card-header button
-          // (.vs-show-header-filters, see tabulator_overrides.css)
-          headerFilter: "input",
-          headerFilterFunc: bindingHeaderFilter
+          accessorDownload: plainValueAccessor
         };
         // Declared column: the header renders its label, its tip as a hover
         // explanation, and — when the column carries a filter — a funnel dropdown
@@ -574,6 +564,10 @@
         paginationSize: 10,
         paginationSizeSelector: [10, 50, 100],
         paginationCounter: "rows",
+        // Blank until the first rows arrive: the status bar says what is going on.
+        placeholder: window.VisotoTableCells.placeholder(function () {
+          return !WORKING_SET || wsColumnsSet;
+        }),
         langs: window.VisotoTableCells.paginationLangs()
       };
     }
@@ -634,13 +628,7 @@
       endsCard.observe(cardEl);
       endsCard.observe(tableEl);
     }
-    // Keep the status bar + "Clear all" chip in sync with per-column header-
-    // filters (they don't route through applyLocalFilter). renderStatus is a
-    // hoisted function declaration, so it exists by the time this event fires.
-    table.on("dataFiltered", function() { renderStatus(); });
-
-    // Repair for the same zero-height trap the collapsed-card guard below
-    // handles, reached a different way. When a filter combination matches
+    // Repair for a zero-height trap. When a filter combination matches
     // NOTHING (say district=Lugano plus canton=Bern) Tabulator stamps an INLINE
     // height on the row holder — "height: 20px" — sized to the empty table.
     // Widening the filter again refills the data but leaves that inline height
@@ -678,21 +666,6 @@
     table.on("cellMouseOut", function() {
       if (table.modules && table.modules.tooltip) table.modules.tooltip.clearPopup();
     });
-
-    // A table built inside a collapsed (display:none) card has no measurable
-    // height, so the virtual renderer paints zero rows. Redraw once when the
-    // card is first expanded so the rows appear. Guarded so a user toggling the
-    // card repeatedly only pays for the first, corrective redraw.
-    (function() {
-      var collapseEl = document.getElementById("collapse-" + ID);
-      if (!collapseEl) return;
-      var didInitialRedraw = false;
-      collapseEl.addEventListener("shown.bs.collapse", function onShown() {
-        if (didInitialRedraw) return;
-        didInitialRedraw = true;
-        table.redraw(true);
-      });
-    })();
 
     // ================= WORKING-SET data loading =================
     // The endpoint slug and the language travel in the config rather than being
@@ -943,21 +916,14 @@
     }
 
     // ================= reset ("Clear all") =================
-    // Whether anything is currently narrowing the table: the global search box,
-    // any funnel facet, or any per-column header-filter. Drives the reset chip.
-    function anyColumnHeaderFilter() {
-      // renderStatus runs as early as the first load start, before Tabulator
-      // finishes initializing — getHeaderFilters() would log a "Table Not
-      // Initialized" warning then (it doesn't throw), so gate on the flag.
-      if (!table.initialized) return false;
-      try { return (table.getHeaderFilters() || []).length > 0; } catch (e) { return false; }
-    }
+    // Whether anything is currently narrowing the table: the global search box or
+    // any funnel facet. Drives the reset chip.
     function anyFilterActive() {
-      return !!currentTerm() || activeFacetSelections().length > 0 || anyColumnHeaderFilter();
+      return !!currentTerm() || activeFacetSelections().length > 0;
     }
 
-    // Clear the search box + every funnel facet + all column header-filters, then
-    // return to the clean browse working set. Sort and group-by are left as-is
+    // Clear the search box + every funnel facet, then return to the clean
+    // browse working set. Sort and group-by are left as-is
     // (view preferences, not search). One combined apply → at most one backend
     // load, rather than one per cleared control.
     function resetAllFilters() {
@@ -969,7 +935,6 @@
       if (window.VisotoFacets) {
         liveFacetControls().forEach(window.VisotoFacets.clearControl);
       }
-      try { table.clearHeaderFilter(); } catch (e) {}
       wsSearchTerm = "";
       wsFaceted = false;
       wsLastFacetURL = "";
@@ -1119,29 +1084,6 @@
       });
     }
 
-    // ================= per-column header filters =================
-    var toggleFiltersBtn = document.getElementById("toggle-filters-" + ID);
-    var toggleFiltersLabel = document.getElementById("toggle-filters-label-" + ID);
-    var filtersShown = false;
-    if (toggleFiltersBtn) {
-      toggleFiltersBtn.addEventListener("click", function(e) {
-        e.preventDefault();
-        filtersShown = !filtersShown;
-        document.getElementById(ID + "-table")
-          .classList.toggle("vs-show-header-filters", filtersShown);
-        if (toggleFiltersLabel) {
-          toggleFiltersLabel.textContent = filtersShown
-            ? vsT("js.table.hideColumnFilters", "Hide column filters")
-            : vsT("js.table.showColumnFilters", "Show column filters");
-        }
-        // Clear on hide so rows are never invisibly filtered by hidden inputs
-        if (!filtersShown) table.clearHeaderFilter();
-        // Plain redraw remeasures the header height; redraw(true) would re-run
-        // fitDataStretch layout and discard manual column widths.
-        table.redraw();
-      });
-    }
-
     // ================= group-by (local, with localStorage) =================
     var toggleGroupsBtn = document.getElementById("toggle-groups-" + ID);
     var groupsExpanded = true;
@@ -1227,7 +1169,12 @@
     var jsonBtn = document.querySelector(".download-json-" + ID);
     if (jsonBtn) jsonBtn.addEventListener("click", function(e){ e.preventDefault(); download("json", filename + ".json"); });
     var xlsxBtn = document.querySelector(".download-xlsx-" + ID);
-    if (xlsxBtn) xlsxBtn.addEventListener("click", function(e){ e.preventDefault(); download("xlsx", filename + ".xlsx", { sheetName: filename.substring(0, 31) }); });
+    if (xlsxBtn) xlsxBtn.addEventListener("click", function(e){ 
+      e.preventDefault();
+      window.VisotoTableCells.withXLSX(table, function () {
+        download("xlsx", filename + ".xlsx", { sheetName: filename.substring(0, 31) });
+      });
+    });
   }
 
   function boot() {
