@@ -50,7 +50,7 @@
     {{ if $exp.Value }}
       <div class="alert alert-warning" role="alert">
         <div class="d-flex align-items-center gap-2">
-          <i data-lucide="triangle-alert"></i>
+          <i data-lucide="triangle-exclamation-point"></i>
           <div>
             <strong>{{ t "type.cube.thisVersionIsSuperseded" "This version is superseded" }}</strong> &mdash; it expired {{ $exp.Value }}.
             {{ $newest := index $b "newest" }}

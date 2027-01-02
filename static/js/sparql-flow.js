@@ -18,8 +18,8 @@
   'use strict';
 
   // Keep src and integrity in step: a bump without a new hash fails closed.
-  var PELE_JS = 'https://cdn.jsdelivr.net/npm/pele@1.12.0/dist/pele.global.js';
-  var PELE_JS_SRI = 'sha384-c+QpxCAcAD72seekPP6lAUNHjqe/wUv+S2pk2yBo4ECNKMxym7WFtKKoR5xMtyhz';
+  var PELE_JS = 'https://cdn.jsdelivr.net/npm/pele@1.13.0/dist/pele.global.js';
+  var PELE_JS_SRI = 'sha384-vDPV1LDXGIwjU5/gMUtHbn/WAmwRmOgkQpiq+Rm4d/BPTsdfpIUpvi2xVET6z85W';
   var LOAD_TIMEOUT = 15000;
 
   var DIRECTIONS = ['LR', 'TD', 'RL', 'BT'];

@@ -70,7 +70,7 @@
 
   {{ if $result.Error }}
     <div class="alert alert-danger">
-      <i data-lucide="triangle-alert" style="width: 1em; height: 1em;"></i>
+      <i data-lucide="triangle-exclamation-point" style="width: 1em; height: 1em;"></i>
       {{ t "flow.queryFailed" "Query failed:" }} {{ $result.Error }}
     </div>
   {{ else if eq (len $result.Bindings) 0 }}
