@@ -30,7 +30,7 @@ Linking: results include visoto_link URLs pointing at Visoto's page for a resour
 // withEndpoint is the endpoint parameter every tool on a store takes.
 func withEndpoint() goMcp.ToolOption {
 	return goMcp.WithString("endpoint",
-		goMcp.Description("Endpoint name or slug. Uses the default endpoint if omitted."))
+		goMcp.Description("Endpoint slug from list_endpoints (e.g. 'lindas-prod'). Uses the default endpoint if omitted."))
 }
 
 // NewServer creates and returns a configured MCP HTTP handler.
@@ -88,7 +88,7 @@ func NewServer(cfg *config.Config, preprocessor *sparql.Preprocessor, classStats
 		goMcp.NewTool("check_endpoint",
 			goMcp.WithDescription("Check if a SPARQL endpoint is reachable by running ASK {}. Returns status and latency."),
 			goMcp.WithString("endpoint",
-				goMcp.Description("Endpoint name (e.g. 'LINDAS prod') or full URL. Uses the default endpoint if omitted."),
+				goMcp.Description("Endpoint slug from list_endpoints (e.g. 'lindas-prod'). Uses the default endpoint if omitted."),
 			),
 			goMcp.WithReadOnlyHintAnnotation(true),
 			goMcp.WithDestructiveHintAnnotation(false),
@@ -111,7 +111,7 @@ func NewServer(cfg *config.Config, preprocessor *sparql.Preprocessor, classStats
 				goMcp.Required(),
 			),
 			goMcp.WithString("endpoint",
-				goMcp.Description("Endpoint name (e.g. 'LINDAS prod') or full URL. Uses the default endpoint if omitted."),
+				goMcp.Description("Endpoint slug from list_endpoints (e.g. 'lindas-prod'). Uses the default endpoint if omitted."),
 			),
 			goMcp.WithBoolean("resolve_labels",
 				goMcp.Description("If true, resolve IRIs to human-readable labels. Slower but more readable. Default: false."),
@@ -129,7 +129,7 @@ func NewServer(cfg *config.Config, preprocessor *sparql.Preprocessor, classStats
 				"Provide graph to scope discovery to a single named graph. "+
 				"On GraphDB stores, discovery without graph runs once per named graph and adds the counts up."),
 			goMcp.WithString("endpoint",
-				goMcp.Description("Endpoint name or URL. Uses the default endpoint if omitted."),
+				goMcp.Description("Endpoint slug from list_endpoints (e.g. 'lindas-prod'). Uses the default endpoint if omitted."),
 			),
 			goMcp.WithString("graph",
 				goMcp.Description("Optional named-graph IRI to scope discovery to a single graph, "+
@@ -152,7 +152,7 @@ func NewServer(cfg *config.Config, preprocessor *sparql.Preprocessor, classStats
 		goMcp.NewTool("discover_properties",
 			goMcp.WithDescription("Discover the most frequently used RDF predicates/properties in an endpoint."),
 			goMcp.WithString("endpoint",
-				goMcp.Description("Endpoint name or URL. Uses the default endpoint if omitted."),
+				goMcp.Description("Endpoint slug from list_endpoints (e.g. 'lindas-prod'). Uses the default endpoint if omitted."),
 			),
 			goMcp.WithNumber("limit",
 				goMcp.Description("Maximum number of properties to return. Default: 100."),
@@ -176,7 +176,7 @@ func NewServer(cfg *config.Config, preprocessor *sparql.Preprocessor, classStats
 				goMcp.Required(),
 			),
 			goMcp.WithString("endpoint",
-				goMcp.Description("Endpoint name or URL. Uses the default endpoint if omitted."),
+				goMcp.Description("Endpoint slug from list_endpoints (e.g. 'lindas-prod'). Uses the default endpoint if omitted."),
 			),
 			goMcp.WithReadOnlyHintAnnotation(true),
 			goMcp.WithDestructiveHintAnnotation(false),
@@ -272,7 +272,7 @@ func NewServer(cfg *config.Config, preprocessor *sparql.Preprocessor, classStats
 					"If omitted, counts instances for all classes."),
 			),
 			goMcp.WithString("endpoint",
-				goMcp.Description("Endpoint name or URL. Uses the default endpoint if omitted."),
+				goMcp.Description("Endpoint slug from list_endpoints (e.g. 'lindas-prod'). Uses the default endpoint if omitted."),
 			),
 			goMcp.WithReadOnlyHintAnnotation(true),
 			goMcp.WithDestructiveHintAnnotation(false),
@@ -290,7 +290,7 @@ func NewServer(cfg *config.Config, preprocessor *sparql.Preprocessor, classStats
 					"and now; a 'drop' marks a class that lost more than 20%. With class_iri: that class's daily counts.",
 			),
 			goMcp.WithString("endpoint",
-				goMcp.Description("Endpoint name, slug or URL. Uses the default endpoint if omitted."),
+				goMcp.Description("Endpoint slug from list_endpoints (e.g. 'lindas-prod'). Uses the default endpoint if omitted."),
 			),
 			goMcp.WithString("class_iri",
 				goMcp.Description("Optional class IRI for its daily series."),
@@ -323,7 +323,7 @@ func NewServer(cfg *config.Config, preprocessor *sparql.Preprocessor, classStats
 					"Use discover_classes with the graph parameter to see what a graph contains.",
 			),
 			goMcp.WithString("endpoint",
-				goMcp.Description("Endpoint name or URL. Uses the default endpoint if omitted."),
+				goMcp.Description("Endpoint slug from list_endpoints (e.g. 'lindas-prod'). Uses the default endpoint if omitted."),
 			),
 			goMcp.WithNumber("limit",
 				goMcp.Description("Maximum number of graphs to return. Default: 500."),

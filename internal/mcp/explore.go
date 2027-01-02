@@ -91,6 +91,8 @@ func clip(s string, n int) string {
 
 // query runs one query for a tool, with labels when asked, under ctx.
 func (tc *toolContext) query(ctx context.Context, q, endpoint string, labels bool) sparql.QueryResult {
+	ctx, cancel := tc.queryContext(ctx)
+	defer cancel()
 	res, err := tc.preprocessor.ExecuteQueryWithContext(ctx, q, labels, "en", endpoint)
 	if err != nil && res.Error == "" {
 		res.Error = err.Error()
