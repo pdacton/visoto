@@ -1,6 +1,6 @@
 ---
 name: maintenance
-description: Run a deliberate Visoto maintenance sweep - CDN library bumps with SRI, docs/CLAUDE.md drift, or a dependency security audit - each on its own branch with a PR. Use ONLY when explicitly asked to run maintenance or a named sweep, never as a side effect of ordinary edits.
+description: Run a deliberate Visoto maintenance sweep - CDN library bumps with SRI, docs/CLAUDE.md drift, chat (Otto) AI model versions, or a dependency security audit - each on its own branch with a PR. Use ONLY when explicitly asked to run maintenance or a named sweep, never as a side effect of ordinary edits.
 ---
 
 # Visoto Maintenance
@@ -10,13 +10,14 @@ modules, GitHub Actions and Docker bases (see `.github/dependabot.yml`), and CI
 runs `govulncheck` and `go mod tidy -diff` on every PR. **Do not duplicate
 those here.** This skill exists for the work that needs judgement.
 
-Three modes. Run ONE per invocation — never mix them in a branch or PR, because
+Four modes. Run ONE per invocation — never mix them in a branch or PR, because
 they have completely different review costs:
 
 | Mode | What it does | Commits? |
 |---|---|---|
 | `cdn` | Bump CDN-pinned frontend libraries, recompute SRI | Yes |
 | `docs` | Fix CLAUDE.md / docs / config-example drift | Yes |
+| `models` | Check the chat models against their providers, bump versions | Yes |
 | `audit` | Security + major-version + deprecation review | **No** |
 
 With no mode given: read `.project/maintenance-log.md`, report when each mode
@@ -137,6 +138,43 @@ conventions and point at `docs/` for detail. Resist re-adding generic advice
 
 ---
 
+## Mode: models
+
+Chat models are pinned in `visoto.config` on purpose: a "latest" alias would
+change price, limits and accepted parameters under Otto without a test.
+
+```
+./scripts/check-models.py          # report only, never edits; --list shows every id
+```
+
+It sends one tiny request per model on the keys in `.env`. Anthropic and
+OpenAI are user-key providers here, so they are SKIPPED until
+`ANTHROPIC_API_KEY` / `OPENAI_API_KEY` is set. Name skipped providers in the
+report; never count them as checked.
+
+- **NEWER** (same family, higher version): read the provider's migration notes
+  and pricing, then bump `api_model`. Keep the `id`: users' saved picker
+  choices refer to it.
+- **REDIRECT / GONE**: the model is retired. Replace it even if it still
+  answers.
+- **A new family name** is not detected. Skim the provider's release notes and
+  put candidates under "Deferred"; adding a picker entry is the user's call.
+
+Changing the **instance default** (the free Gemini model) needs more than a
+version check. Look up the free-tier requests per minute and per day in AI
+Studio (they are not published): Otto spends 2-8 requests per question. Then
+ask it real questions with known answers on 8061, paced under that limit.
+
+`visoto.config` is gitignored, so its edits never appear in the PR: list them
+in the PR body. Change these committed places with it: `LegacyGeminiModel` and
+`LegacyClaudeModel` (`internal/config/ai.go`), `visoto.config.example`,
+`docs/configuration.md`, `docs/architecture.md`, `internal/chat/live_test.go`.
+
+Beyond the standard gate, get one answer that needs a tool call from every
+bumped model. If there is no key for it, say in the PR that it is untested.
+
+---
+
 ## Mode: audit
 
 **Report only. Never commit a code change in this mode.** Output goes to
@@ -172,6 +210,8 @@ worth recording as explicitly-not-a-problem so the next audit skips it.
 Every run appends to `.project/maintenance-log.md`: date, mode, what changed,
 and every deferred decision with its reason. The log is what stops the next
 sweep from re-litigating the same `mcp-go v1.0.0` bump.
+
+A `models` change reaches production only when `visoto.config` is deployed.
 
 If any code changed, run `graphify update .` so the knowledge graph stays
 current.
