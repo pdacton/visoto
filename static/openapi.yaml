@@ -1327,13 +1327,19 @@ paths:
   /api/chat:
     post:
       tags: [Chat]
-      summary: Ask the resource assistant (one step)
+      summary: Ask Otto, the assistant (one step)
       description: |
+        Answers a question about the data of `endpoint` or about using Visoto;
+        `page` says where the visitor is, so that "this" can be resolved.
+
         Runs one **step** of a prompt: one model turn plus the Visoto MCP tools
         it asks for, run with the caller's rights. While the model is still
         working the response has `status: working`, the tools it ran
         (`progress`) and a signed `state` token; post `{"state": …}` back for
-        the next step until `status: done`. At most 8 steps per prompt (the 8th answers without tools); a state
+        the next step until `status: done`. A prompt takes at most 8
+        steps in the basic tier and 16 in the full tier (premium model or own
+        key), and fewer when its token budget is used up; the last step answers
+        without tools. A state
         expires after 10 minutes. The server keeps no conversation.
 
         `model` names the configured model the caller chose. If the caller may
@@ -1384,12 +1390,22 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/ChatResponse" }
         "500":
-          description: Model call failed, or no answer within the step limit.
+          description: The model gave no answer (`code` no_answer), or an internal error.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ChatResponse" }
+        "502":
+          description: The model's provider cannot be reached or reported an error (`code` unreachable or provider_error).
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ChatResponse" }
         "503":
-          description: No model configured, or the instance's provider key does not work.
+          description: No model configured, the instance's provider key does not work, or the provider is overloaded (`code` not_configured, unavailable or overloaded).
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ChatResponse" }
+        "504":
+          description: The model did not answer in time (`code` timeout).
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ChatResponse" }
@@ -1442,6 +1458,9 @@ paths:
         Model Context Protocol server over streamable HTTP (JSON-RPC 2.0). See
         `/connectmcp.html` for client setup. The route accepts every method;
         clients use POST for requests and GET for the event stream.
+
+        With `?format=compact` tool results come as tab-separated text without
+        links, which costs an agent far fewer tokens than the default JSON.
       operationId: mcp
       requestBody:
         required: true
@@ -1956,18 +1975,22 @@ components:
         model:
           type: string
           description: Id of the chosen model (config `[[ai.models]]`); empty uses the default.
-        resourceIRI: { type: string }
+        page:
+          type: object
+          description: The page the visitor asks from.
+          properties:
+            path: { type: string, example: /energy.html }
+            title: { type: string }
+            iri: { type: string, description: The resource shown, if any }
         message: { type: string }
         history:
           type: array
+          description: The conversation before `message`, oldest first.
           items:
             type: object
             properties:
               role: { type: string, enum: [user, assistant] }
               content: { type: string }
-        data:
-          type: object
-          description: Page data passed as context.
         acceptLanguage: { type: string }
         endpoint:
           type: string
@@ -1989,4 +2012,4 @@ components:
         error: { type: string, description: English message }
         code:
           type: string
-          description: Machine code for error (sign_in, quota, no_key, premium, state, rate_limited, refused, invalid_key, no_model_access, spending_limit, unavailable, not_configured, provider_error).
+          description: Machine code for error (sign_in, quota, no_key, premium, state, rate_limited, refused, invalid_key, no_model_access, spending_limit, unavailable, not_configured, overloaded, timeout, unreachable, no_answer, internal, provider_error).

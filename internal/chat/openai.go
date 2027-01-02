@@ -201,12 +201,12 @@ func openaiDo(ctx context.Context, method, baseURL, path, key string, payload []
 		req.Header.Set("Authorization", "Bearer "+key)
 		resp, err := openaiHTTP.Do(req)
 		if err != nil {
-			return nil, providerError(CodeProvider, "openai: %v", err)
+			return nil, transportError("openai", err)
 		}
 		raw, err := io.ReadAll(io.LimitReader(resp.Body, openaiMaxBody))
 		resp.Body.Close()
 		if err != nil {
-			return nil, providerError(CodeProvider, "openai: %v", err)
+			return nil, transportError("openai", err)
 		}
 		if resp.StatusCode == http.StatusOK {
 			return raw, nil

@@ -21,7 +21,7 @@ func TestLiveOpenAIAdapterOnGemini(t *testing.T) {
 	tools := &fakeTools{result: `{"count": 26}`}
 	out, used, err := ask(t, openaiAdapter{}, startParams{
 		baseURL: "https://generativelanguage.googleapis.com/v1beta/openai",
-		model:   "gemini-3.1-flash-lite-preview",
+		model:   "gemini-3.5-flash-lite",
 		key:     key,
 		system:  "Answer with the tools; never guess numbers.",
 		prompt:  "How many instances of https://schema.org/AdministrativeArea are there? Call count_instances.",

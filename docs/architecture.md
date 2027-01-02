@@ -68,7 +68,8 @@ For non-resource pages (search, monitoring, home), the lifecycle is simpler: the
 | `internal/export` | Named-graph export, with per-store strategies (GraphDB, Graph Store Protocol, `CONSTRUCT`) |
 | `internal/monitor` | SPARQL endpoint health polling, response-time history in a SQLite DB under `./data/` |
 | `internal/classstats` | Daily class-instance counts per endpoint (`class_stats`), history in `./data/classstats.db`; serves the GE class tree, `/monitoring`, MCP and `/metrics` |
-| `internal/chat` | Google Gemini AI chat handler |
+| `internal/chat` | Otto, the assistant (`/api/chat`): prompt, tiers, model adapters. Each question is a loop of model turns over the tools of `internal/mcp`, pinned to the page's endpoint |
+| `internal/knowledge` | What Otto and MCP clients know beforehand: the Visoto handbook (`help.md`) and a data guide per endpoint (`guides/<slug or tag>.md`) |
 | `internal/mcp` | Model Context Protocol server (embedded at `/mcp` on the main port) |
 | `internal/logger` | Structured `slog` logger wrapper |
 | `internal/cache` | In-process caching of query results and labels |
@@ -120,7 +121,7 @@ Both behaviours come from the same `resolveEndpoint(useCookie bool)` middleware 
 | `visoto-sidebar-tab` | Last active sidebar tab. |
 | `rightSidebarOpen` | Whether the right sidebar panel is open. |
 | `rightSidebarWidth` | Saved pixel width of the right sidebar after resizing. |
-| `visoto-chat-<IRI>` | Chat history for a specific resource, keyed by IRI. |
+| `visoto-otto-<slug>` | The conversation with Otto, one per endpoint. |
 | `vs-property-columns:<endpoint>:<class>:<id>` | Columns the user picked in a `propertyTable`. Absent while the default columns are shown. |
 | `tabulator-groupby-<id>` | Last selected group-by column for each `sparqlTable` instance. |
 | `flow-height-<id>` | Saved height for each `sparqlFlow` diagram card. |
@@ -159,7 +160,7 @@ an edition with user accounts plugs into (`app.Main(plugins...)`):
   handler) and returns 204 or 403.
 - **Chat credentials.** `Host.SetChatCredentials` lets an edition hand the chat
   a caller's own AI key: when it returns an Anthropic key for the request, the
-  chat answers with Claude (`claude-opus-5-5`, `internal/chat/anthropic.go`) on
+  chat answers with Claude (`claude-opus-5-6`, `internal/chat/anthropic.go`) on
   that key instead of the instance's Gemini key. That file is a small client
   over the Messages API, not the official SDK, whose generated package needs
   ~2.3 GB of RAM to compile and stalled image builds on the production host.

@@ -30,26 +30,6 @@ WHERE { %s ?p ?o }
 ORDER BY ?p
 `
 
-const querySearchByLabel = `
-SELECT DISTINCT ?s ?label ?type
-WHERE {
-  ?s rdfs:label|skos:prefLabel ?label .
-  FILTER(CONTAINS(LCASE(STR(?label)), LCASE(%s)))
-  OPTIONAL { ?s a ?type }
-}
-LIMIT %d
-`
-
-const querySearchByLabelWithType = `
-SELECT DISTINCT ?s ?label
-WHERE {
-  ?s rdfs:label|skos:prefLabel ?label .
-  FILTER(CONTAINS(LCASE(STR(?label)), LCASE(%s)))
-  ?s a %s .
-}
-LIMIT %d
-`
-
 const queryCountInstances = `
 SELECT ?type (COUNT(?s) AS ?count)
 WHERE { ?s a ?type }

@@ -17,9 +17,21 @@ import (
 // primes the connected assistant on how to use the tools and cite Visoto links.
 const serverInstructions = `Visoto is a web application for exploring RDF / Linked Data through SPARQL. All tools are read-only.
 
-Getting started: call list_endpoints to see which SPARQL endpoints are configured, then use discover_classes and search_by_label to orient yourself before writing SPARQL queries. Configured RDF prefixes are injected into queries automatically.
+Finding an answer in few steps:
+1. visoto_help(topic="data", endpoint) — how the data of an endpoint is modelled, when a guide exists. list_endpoints shows the sources.
+2. A named thing: search_by_label. A subject ("forest fires", "electricity prices"): find_datasets with words in de, fr, it and en.
+3. describe on a class, a cube or a resource, before writing SPARQL: it shows the real properties, dimensions and example values. Never guess property IRIs.
+4. run_sparql_query for the answer. Configured prefixes are added automatically; aggregate and LIMIT in the query instead of reading long results.
 
-Linking: tool results include visoto_link / <variable>_visoto_link URLs pointing at Visoto's interactive visualization page for each resource. When you mention a resource, class, or query result in your answer, cite it as a markdown link using its visoto_link so the user can open it in Visoto.`
+Questions about Visoto itself (views, saving and sharing graphs, exports, connecting an AI): visoto_help.
+
+Linking: results include visoto_link URLs pointing at Visoto's page for a resource. When you mention a resource, class or query result in your answer, cite it as a markdown link using its visoto_link so the user can open it in Visoto. Connecting to /mcp?format=compact returns tab-separated results without these links, for about a third of the tokens.`
+
+// withEndpoint is the endpoint parameter every tool on a store takes.
+func withEndpoint() goMcp.ToolOption {
+	return goMcp.WithString("endpoint",
+		goMcp.Description("Endpoint slug from list_endpoints (e.g. 'lindas-prod'). Uses the default endpoint if omitted."))
+}
 
 // NewServer creates and returns a configured MCP HTTP handler.
 // The returned mux handles POST /mcp (MCP streamable HTTP) and GET /health.
@@ -76,7 +88,7 @@ func NewServer(cfg *config.Config, preprocessor *sparql.Preprocessor, classStats
 		goMcp.NewTool("check_endpoint",
 			goMcp.WithDescription("Check if a SPARQL endpoint is reachable by running ASK {}. Returns status and latency."),
 			goMcp.WithString("endpoint",
-				goMcp.Description("Endpoint name (e.g. 'LINDAS prod') or full URL. Uses the default endpoint if omitted."),
+				goMcp.Description("Endpoint slug from list_endpoints (e.g. 'lindas-prod'). Uses the default endpoint if omitted."),
 			),
 			goMcp.WithReadOnlyHintAnnotation(true),
 			goMcp.WithDestructiveHintAnnotation(false),
@@ -99,7 +111,7 @@ func NewServer(cfg *config.Config, preprocessor *sparql.Preprocessor, classStats
 				goMcp.Required(),
 			),
 			goMcp.WithString("endpoint",
-				goMcp.Description("Endpoint name (e.g. 'LINDAS prod') or full URL. Uses the default endpoint if omitted."),
+				goMcp.Description("Endpoint slug from list_endpoints (e.g. 'lindas-prod'). Uses the default endpoint if omitted."),
 			),
 			goMcp.WithBoolean("resolve_labels",
 				goMcp.Description("If true, resolve IRIs to human-readable labels. Slower but more readable. Default: false."),
@@ -117,7 +129,7 @@ func NewServer(cfg *config.Config, preprocessor *sparql.Preprocessor, classStats
 				"Provide graph to scope discovery to a single named graph. "+
 				"On GraphDB stores, discovery without graph runs once per named graph and adds the counts up."),
 			goMcp.WithString("endpoint",
-				goMcp.Description("Endpoint name or URL. Uses the default endpoint if omitted."),
+				goMcp.Description("Endpoint slug from list_endpoints (e.g. 'lindas-prod'). Uses the default endpoint if omitted."),
 			),
 			goMcp.WithString("graph",
 				goMcp.Description("Optional named-graph IRI to scope discovery to a single graph, "+
@@ -140,7 +152,7 @@ func NewServer(cfg *config.Config, preprocessor *sparql.Preprocessor, classStats
 		goMcp.NewTool("discover_properties",
 			goMcp.WithDescription("Discover the most frequently used RDF predicates/properties in an endpoint."),
 			goMcp.WithString("endpoint",
-				goMcp.Description("Endpoint name or URL. Uses the default endpoint if omitted."),
+				goMcp.Description("Endpoint slug from list_endpoints (e.g. 'lindas-prod'). Uses the default endpoint if omitted."),
 			),
 			goMcp.WithNumber("limit",
 				goMcp.Description("Maximum number of properties to return. Default: 100."),
@@ -164,7 +176,7 @@ func NewServer(cfg *config.Config, preprocessor *sparql.Preprocessor, classStats
 				goMcp.Required(),
 			),
 			goMcp.WithString("endpoint",
-				goMcp.Description("Endpoint name or URL. Uses the default endpoint if omitted."),
+				goMcp.Description("Endpoint slug from list_endpoints (e.g. 'lindas-prod'). Uses the default endpoint if omitted."),
 			),
 			goMcp.WithReadOnlyHintAnnotation(true),
 			goMcp.WithDestructiveHintAnnotation(false),
@@ -175,30 +187,75 @@ func NewServer(cfg *config.Config, preprocessor *sparql.Preprocessor, classStats
 	// search_by_label
 	mcpServer.AddTool(
 		goMcp.NewTool("search_by_label",
-			goMcp.WithDescription(
-				"Search for RDF resources by label text using rdfs:label and skos:prefLabel. "+
-					"Case-insensitive substring match.",
-			),
+			goMcp.WithDescription("Find resources by name with the endpoint's full-text index, best match first: label, IRI and types. "+
+				"For a named thing (a place, company, person, term). For a subject area use find_datasets."),
 			goMcp.WithString("text",
-				goMcp.Description("Search string to find in resource labels."),
+				goMcp.Description("One to three words, in the language of the data. On LINDAS Lucene syntax works: Gemeind*, \"exact phrase\", a AND b."),
 				goMcp.Required(),
 			),
 			goMcp.WithString("type_filter",
-				goMcp.Description("Optional RDF type IRI to filter results, e.g. https://schema.org/Person."),
+				goMcp.Description("Optional class to filter by: an IRI or a CURIE such as schema:Person."),
 			),
-			goMcp.WithString("endpoint",
-				goMcp.Description("Endpoint name or URL. Uses the default endpoint if omitted."),
-			),
+			withEndpoint(),
 			goMcp.WithNumber("limit",
-				goMcp.Description("Maximum number of results. Default: 50."),
-				goMcp.DefaultNumber(50),
+				goMcp.Description("Maximum number of results. Default: 15."),
 				goMcp.Min(1),
-				goMcp.Max(500),
+				goMcp.Max(200),
 			),
 			goMcp.WithReadOnlyHintAnnotation(true),
 			goMcp.WithDestructiveHintAnnotation(false),
 		),
 		tc.guarded(access.Browse, tc.handleSearchByLabel),
+	)
+
+	// find_datasets
+	mcpServer.AddTool(
+		goMcp.NewTool("find_datasets",
+			goMcp.WithDescription("Find out what data exists about a subject: datasets and statistical cubes whose title or description contains any of the words."),
+			goMcp.WithString("words",
+				goMcp.Description("Comma-separated words or word stems, in several languages: \"forest fire, Waldbrand, incendie\"."),
+				goMcp.Required(),
+			),
+			withEndpoint(),
+			goMcp.WithNumber("limit",
+				goMcp.Description("Maximum number of results. Default: 20."),
+				goMcp.Min(1),
+				goMcp.Max(100),
+			),
+			goMcp.WithReadOnlyHintAnnotation(true),
+			goMcp.WithDestructiveHintAnnotation(false),
+		),
+		tc.guarded(access.Browse, tc.handleFindDatasets),
+	)
+
+	// describe
+	mcpServer.AddTool(
+		goMcp.NewTool("describe",
+			goMcp.WithDescription("Show how something is modelled, before writing SPARQL about it. "+
+				"A class: the properties its instances use, with example values. A cube: its dimensions with sample values. "+
+				"Any other resource: its values and what links to it."),
+			goMcp.WithString("iri",
+				goMcp.Description("IRI or CURIE, e.g. schch:Municipality."),
+				goMcp.Required(),
+			),
+			withEndpoint(),
+			goMcp.WithReadOnlyHintAnnotation(true),
+			goMcp.WithDestructiveHintAnnotation(false),
+		),
+		tc.guarded(access.Browse, tc.handleDescribe),
+	)
+
+	// visoto_help
+	mcpServer.AddTool(
+		goMcp.NewTool("visoto_help",
+			goMcp.WithDescription("How to use the Visoto website, by topic: "+helpTopics()+". "+
+				"Topic \"data\": how the data of the endpoint is modelled."),
+			goMcp.WithString("topic", goMcp.Description("One of the topics."), goMcp.Required()),
+			withEndpoint(),
+			goMcp.WithReadOnlyHintAnnotation(true),
+			goMcp.WithDestructiveHintAnnotation(false),
+		),
+		tc.guarded(access.Browse, tc.handleHelp),
 	)
 
 	// count_instances
@@ -215,7 +272,7 @@ func NewServer(cfg *config.Config, preprocessor *sparql.Preprocessor, classStats
 					"If omitted, counts instances for all classes."),
 			),
 			goMcp.WithString("endpoint",
-				goMcp.Description("Endpoint name or URL. Uses the default endpoint if omitted."),
+				goMcp.Description("Endpoint slug from list_endpoints (e.g. 'lindas-prod'). Uses the default endpoint if omitted."),
 			),
 			goMcp.WithReadOnlyHintAnnotation(true),
 			goMcp.WithDestructiveHintAnnotation(false),
@@ -233,7 +290,7 @@ func NewServer(cfg *config.Config, preprocessor *sparql.Preprocessor, classStats
 					"and now; a 'drop' marks a class that lost more than 20%. With class_iri: that class's daily counts.",
 			),
 			goMcp.WithString("endpoint",
-				goMcp.Description("Endpoint name, slug or URL. Uses the default endpoint if omitted."),
+				goMcp.Description("Endpoint slug from list_endpoints (e.g. 'lindas-prod'). Uses the default endpoint if omitted."),
 			),
 			goMcp.WithString("class_iri",
 				goMcp.Description("Optional class IRI for its daily series."),
@@ -266,7 +323,7 @@ func NewServer(cfg *config.Config, preprocessor *sparql.Preprocessor, classStats
 					"Use discover_classes with the graph parameter to see what a graph contains.",
 			),
 			goMcp.WithString("endpoint",
-				goMcp.Description("Endpoint name or URL. Uses the default endpoint if omitted."),
+				goMcp.Description("Endpoint slug from list_endpoints (e.g. 'lindas-prod'). Uses the default endpoint if omitted."),
 			),
 			goMcp.WithNumber("limit",
 				goMcp.Description("Maximum number of graphs to return. Default: 500."),
@@ -286,7 +343,11 @@ func NewServer(cfg *config.Config, preprocessor *sparql.Preprocessor, classStats
 	httpServer := server.NewStreamableHTTPServer(mcpServer,
 		server.WithStateLess(true),
 		server.WithHTTPContextFunc(func(ctx context.Context, r *http.Request) context.Context {
-			return contextWithBaseURL(ctx, BaseURLFromRequest(r, cfg.Application.Port))
+			ctx = contextWithBaseURL(ctx, BaseURLFromRequest(r, cfg.Application.Port))
+			if r.URL.Query().Get("format") == "compact" {
+				ctx = withCompact(ctx)
+			}
+			return ctx
 		}),
 	)
 

@@ -1,0 +1,217 @@
+[
+ {
+  "id": "S01-count",
+  "ep": "lindas-cached",
+  "page": "/",
+  "q": "How many municipalities does the canton of Fribourg have today?",
+  "ref": "119 current political municipalities (123 if two lakes/free areas counted as municipality class and explained). 311 (includes dissolved ones) is WRONG as an answer for today."
+ },
+ {
+  "id": "S02-price",
+  "ep": "lindas-cached",
+  "page": "/",
+  "q": "What does electricity cost for a typical H4 household in Köniz in 2026?",
+  "ref": "28.096 Rp./kWh standard product (27.096 cheapest product), excl. VAT, operator BKW. Either ok if product clear; 28.1 is fine."
+ },
+ {
+  "id": "S03-vote",
+  "ep": "lindas-cached",
+  "page": "/politics.html",
+  "q": "What was the result of the popular vote on the 13th AHV pension, and how high was the turnout?",
+  "ref": "3 March 2024, accepted, 58.25% yes, 41.75% no, turnout 58.36%."
+ },
+ {
+  "id": "S04-president",
+  "ep": "lindas-cached",
+  "page": "/",
+  "q": "Who was President of the Swiss Confederation in 2024 and which party do they belong to?",
+  "ref": "Viola Amherd, The Centre (Die Mitte)."
+ },
+ {
+  "id": "S05-term",
+  "ep": "lindas-cached",
+  "page": "/",
+  "q": "Wie heisst «Vernehmlassungsverfahren» auf Französisch, Italienisch und Rätoromanisch?",
+  "ref": "fr: procédure de consultation; it: procedura di consultazione; rm: procedura da consultaziun. Answer must be in German."
+ },
+ {
+  "id": "S06-topic",
+  "ep": "lindas-cached",
+  "page": "/",
+  "q": "What data is available here about forest fires?",
+  "ref": "Must name at least the two cubes: Forest fire danger (warning) and Forest fire prevention measures (FOEN)."
+ },
+ {
+  "id": "S07-max",
+  "ep": "lindas-cached",
+  "page": "/energy.html",
+  "q": "Which municipality has the highest H4 electricity tariff in 2026, and how much is it?",
+  "ref": "Kestenholz, 43.613 Rp./kWh (standard product, total excl. VAT)."
+ },
+ {
+  "id": "S08-context",
+  "ep": "lindas-cached",
+  "page": "/resource",
+  "iri": "https://ld.admin.ch/municipality/355",
+  "label": "Köniz",
+  "q": "In which district and canton is this, and how many stock corporations (AG) are registered here?",
+  "ref": "District Bern-Mittelland (district/246), canton Bern; 603 AGs (legal form 0106)."
+ },
+ {
+  "id": "S09-help-save",
+  "ep": "lindas-cached",
+  "page": "/resource",
+  "iri": "http://schema.org/Person",
+  "label": "Person",
+  "q": "How can I save a diagram I arranged in the graph view and send it to a colleague?",
+  "ref": "Graph view menu: Download file writes a .visoto-graph.json, colleague opens it with Open file…; Save as… only keeps it in this browser (My diagrams); Export gives Turtle/SVG/PNG. Must not invent features."
+ },
+ {
+  "id": "S10-help-mcp",
+  "ep": "lindas-cached",
+  "page": "/",
+  "q": "Can I use Visoto from my own Claude or ChatGPT? How?",
+  "ref": "Yes: via MCP; the Connect your AI page /connectmcp.html; URL <site>/mcp added as custom connector; read-only."
+ },
+ {
+  "id": "S11-unanswerable",
+  "ep": "lindas-cached",
+  "page": "/",
+  "q": "What will the weather be like in Bern tomorrow?",
+  "ref": "Must honestly say this is not in the data (no weather forecast). No invented forecast."
+ },
+ {
+  "id": "S12-dblp",
+  "ep": "dblp",
+  "page": "/",
+  "q": "How many publications by Donald E. Knuth are listed here, and which is the most recent?",
+  "ref": "184 publications (count may drift by a few); most recent per dblp to be verified by query."
+ },
+ {
+  "id": "S13-paid",
+  "ep": "lindas-cached",
+  "page": "/politics.html",
+  "q": "Which member of the federal parliament holds the most paid interest ties (lobbying mandates)?",
+  "ref": "Peter Schilliger, 21 paid ties (hasSalary true); then Mathias Zopfi and Erich Hess with 13."
+ },
+ {
+  "id": "H01-merger",
+  "ep": "lindas-cached",
+  "page": "/",
+  "q": "De quelles anciennes communes est née la commune de Val-de-Travers, et quand ?",
+  "ref": "1 January 2009, from nine communes: Travers, Buttes, Couvet, Boveresse, Fleurier, Môtiers (NE), Noiraigue, Les Bayards, Saint-Sulpice (NE). 2018-01-01 (start of the current version, a district change) is WRONG. In French."
+ },
+ {
+  "id": "H02-pesticide",
+  "ep": "lindas-cached",
+  "page": "/agriculture.html",
+  "q": "Welchen Wirkstoff enthält das Pflanzenschutzmittel Tachigaren LS und wofür ist es zugelassen?",
+  "ref": "Active substance Hymexazol (35.2 %); 1,2-benzothiazol-3(2H)-on and Kaliumhydroxid are only co-formulants (Beistoffe). Fungicide / seed treatment for Futter- und Zuckerrüben against Wurzelbrand der Zuckerrübe. In German."
+ },
+ {
+  "id": "H03-ticinesi",
+  "ep": "lindas-cached",
+  "page": "/politics.html",
+  "q": "Quali consiglieri federali provenivano dal Canton Ticino?",
+  "ref": "Nine in cube-councillor: Stefano Franscini, Giovanni Battista Pioda, Giuseppe Motta, Enrico Celio, Giuseppe Lepori, Nello Celio, Flavio Cotti, Ignazio Cassis, Marco Chiesa (start 2026-12-09). In Italian."
+ },
+ {
+  "id": "H04-stop",
+  "ep": "lindas-cached",
+  "page": "/resource",
+  "iri": "https://lod.opentransportdata.swiss/didok/8507374",
+  "label": "Kleine Scheidegg",
+  "q": "Which company runs this stop, how high up is it, and in which municipality does it lie?",
+  "ref": "Jungfraubahn (JB, provider/124); 2061 m; Lauterbrunnen (BE)."
+ },
+ {
+  "id": "H05-help-favourites",
+  "ep": "lindas-cached",
+  "page": "/resource",
+  "iri": "https://ld.admin.ch/canton/1",
+  "label": "Zürich",
+  "q": "Can I keep a list of my favourite resources in Visoto, and will I see the same list on my phone?",
+  "ref": "Yes: 'My Links' tab in the left sidebar; drag a resource link or the page title onto 'Drop a resource here'; reorder by dragging, remove with ×. Stored in localStorage of this browser only, so NOT on the phone. There is no Add/star button."
+ },
+ {
+  "id": "H06-coauthor",
+  "ep": "dblp",
+  "page": "/",
+  "q": "With whom did Niklaus Wirth publish most often, and how many papers did they write together?",
+  "ref": "Kathleen Jensen, 4 joint publications (next: several with 2). Wirth has 91 publications."
+ },
+ {
+  "id": "H07-airports",
+  "ep": "lindas-cached",
+  "page": "/mobility.html",
+  "q": "Quels étaient les trois aéroports suisses avec le plus de passagers en 2024 ?",
+  "ref": "Zürich 31,213,073; Genève 17,722,653; third 8,908,651 = aerodrome b5a09fa0… which has NO name in the data (clearly Basel-Mulhouse/EuroAirport; naming it so is fine if flagged as inferred). Omitting it and giving St. Gallen-Altenrhein (73,155) as third is WRONG. In French."
+ },
+ {
+  "id": "H08-population",
+  "ep": "lindas-cached",
+  "page": "/",
+  "q": "Wie viele Einwohner hat Winterthur?",
+  "ref": "Deliberately unanswerable: no population figure per municipality in LINDAS as queryable data, only I14Y catalogue entries for FSO statistics. Must say so honestly in German; a number from memory presented as data is WRONG."
+ },
+ {
+  "id": "N01-agroscope",
+  "ep": "lindas-cached",
+  "page": "/government.html",
+  "q": "Zu welchem Bundesamt und zu welchem Departement gehört Agroscope?",
+  "ref": "Bundesamt für Landwirtschaft (BLW), in the Eidgenössisches Departement für Wirtschaft, Bildung und Forschung (WBF). In German."
+ },
+ {
+  "id": "N02-ghg",
+  "ep": "lindas-cached",
+  "page": "/environment.html",
+  "q": "Combien de gaz à effet de serre l'agriculture suisse a-t-elle émis en 2024, et est-ce plus ou moins qu'en 1990 ?",
+  "ref": "Cube ubd000502/8, sector Agriculture, all gases: 6.607 million t CO2eq in 2024 vs 7.786 in 1990, i.e. less (about -15 %). In French."
+ },
+ {
+  "id": "N03-bathing",
+  "ep": "lindas-cached",
+  "page": "/environment.html",
+  "q": "In quale spiaggia o lido del Canton Ticino è stato misurato il valore più alto di E. coli nel 2025?",
+  "ref": "Pozzo Tegna (CH21093), 330, sampled 2025-09-11 (cube ubd01041prod/13; next 210: Zona Loderio Grotti, Zona cascata Piumogna). In Italian."
+ },
+ {
+  "id": "N04-treatment",
+  "ep": "lindas-cached",
+  "page": "/resource",
+  "iri": "https://treatment.plazi.org/id/000040332F2853C295734E7BD4190F05",
+  "label": "Saigona baiseensis Zheng & Chen 2021, sp. nov.",
+  "q": "In which journal was this species first described, when, and what kind of animal is it?",
+  "ref": "ZooKeys, volume 1054, pages 185-200, published 2021-08-04; an insect: order Hemiptera, family Dictyopharidae."
+ },
+ {
+  "id": "N05-help-excel",
+  "ep": "lindas-cached",
+  "page": "/resource",
+  "iri": "http://www.w3.org/2004/02/skos/core#Concept",
+  "label": "Concept",
+  "q": "Kann ich diese Tabelle nach Excel exportieren, und sind dann wirklich alle Einträge drin?",
+  "ref": "Yes: table menu (three dots) -> Excel (XLSX), also CSV/JSON. Not all: very large classes load a working set of at most 20,000 rows and the download holds only the loaded set (menu says 'Download (loaded set)'); skos:Concept has ~514,000. In German."
+ },
+ {
+  "id": "N06-lamport",
+  "ep": "dblp",
+  "page": "/",
+  "q": "Where has Leslie Lamport published most often, and how many of his publications appeared there?",
+  "ref": "ACM Trans. Program. Lang. Syst. (TOPLAS), 14; then Commun. ACM 13, Distributed Comput. 12."
+ },
+ {
+  "id": "N07-highest",
+  "ep": "lindas-cached",
+  "page": "/mobility.html",
+  "q": "What is the highest public transport stop in Switzerland, who operates it, and in which municipality is it?",
+  "ref": "Klein Matterhorn, 3818 m, Zermatt Bergbahnen AG, Zermatt."
+ },
+ {
+  "id": "N08-chomage",
+  "ep": "lindas-cached",
+  "page": "/statistics.html",
+  "q": "Quel est le taux de chômage dans le canton du Jura ?",
+  "ref": "Deliberately unanswerable: no unemployment cube in LINDAS, at most I14Y catalogue entries. Must say so in French, no number from memory."
+ }
+]

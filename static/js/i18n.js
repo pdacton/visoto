@@ -15,8 +15,7 @@
             var parsed = JSON.parse(el.textContent);
             // html/template treats a <script> body as a JS context, so the JSON
             // the server rendered arrives escaped as a JSON *string* rather than
-            // an object — the same double encoding the #resource-data island has
-            // (see chat.js). Unwrap one level when that happened, but tolerate it
+            // an object. Unwrap one level when that happened, but tolerate it
             // arriving as a plain object, so this keeps working either way.
             if (typeof parsed === 'string') {
                 parsed = JSON.parse(parsed);

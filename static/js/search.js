@@ -51,23 +51,4 @@ document.addEventListener('DOMContentLoaded', function() {
       });
     }
   }
-
-  // Search page - auto-expand advanced filters if any filter is selected
-  const searchPage = document.getElementById('search-form');
-  if (searchPage) {
-    const classFilter = document.getElementById('class-filter');
-    const propertyFilter = document.getElementById('property-filter');
-    const filterContent = document.getElementById('filter-content');
-
-    if (classFilter && propertyFilter && filterContent) {
-      // Auto-expand accordion if filters are set
-      if (classFilter.value !== '' || propertyFilter.value !== '') {
-        // Use Bootstrap's Collapse API to show the accordion
-        const bsCollapse = new bootstrap.Collapse(filterContent, {
-          toggle: true
-        });
-      }
-    }
-  }
-
 });

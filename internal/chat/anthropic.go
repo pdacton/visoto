@@ -51,19 +51,39 @@ type anthropicMessage struct {
 type anthropicRequest struct {
 	Model        string             `json:"model"`
 	MaxTokens    int                `json:"max_tokens"`
-	System       string             `json:"system,omitempty"`
+	System       []anthropicText    `json:"system,omitempty"`
 	Messages     []anthropicMessage `json:"messages"`
 	Tools        []anthropicTool    `json:"tools,omitempty"`
 	ToolChoice   map[string]any     `json:"tool_choice,omitempty"`
 	OutputConfig map[string]any     `json:"output_config,omitempty"`
 	Fallbacks    string             `json:"fallbacks,omitempty"`
+	// CacheControl caches the conversation up to its last block, so each turn
+	// of the tool loop pays full price only for what the last one added.
+	CacheControl *anthropicCache `json:"cache_control,omitempty"`
 }
+
+type anthropicCache struct {
+	Type string `json:"type"`
+}
+
+// anthropicText is a system block. The one breakpoint on it caches the tools
+// and the system prompt, which every visitor of an endpoint shares.
+type anthropicText struct {
+	Type         string          `json:"type"`
+	Text         string          `json:"text"`
+	CacheControl *anthropicCache `json:"cache_control,omitempty"`
+}
+
+var anthropicEphemeral = &anthropicCache{Type: "ephemeral"}
 
 type anthropicResponse struct {
 	Content    []json.RawMessage `json:"content"`
 	StopReason string            `json:"stop_reason"`
 	Usage      struct {
+		// input_tokens leaves out what was written to or read from the cache.
 		InputTokens  int `json:"input_tokens"`
+		CacheWritten int `json:"cache_creation_input_tokens"`
+		CacheRead    int `json:"cache_read_input_tokens"`
 		OutputTokens int `json:"output_tokens"`
 	} `json:"usage"`
 }
@@ -92,13 +112,20 @@ func toolResultBlock(id, content string, isError bool) json.RawMessage {
 type anthropicAdapter struct{}
 
 func (anthropicAdapter) start(p startParams) conversation {
+	effort := p.effort
+	if effort == "" {
+		effort = "medium"
+	}
 	c := &anthropicConversation{p: p, body: anthropicRequest{
 		Model:        p.model,
 		MaxTokens:    anthropicMaxTokens,
-		System:       p.system,
-		OutputConfig: map[string]any{"effort": "medium"},
+		OutputConfig: map[string]any{"effort": effort},
 		Fallbacks:    "default",
+		CacheControl: anthropicEphemeral,
 	}}
+	if p.system != "" {
+		c.body.System = []anthropicText{{Type: "text", Text: p.system, CacheControl: anthropicEphemeral}}
+	}
 	for _, t := range p.tools {
 		c.body.Tools = append(c.body.Tools, anthropicTool{Name: t.name, Description: t.description, InputSchema: t.schema})
 	}
@@ -156,7 +183,11 @@ func (c *anthropicConversation) turn(ctx context.Context) (turn, error) {
 	}
 	c.body.Messages = append(c.body.Messages, anthropicMessage{Role: "assistant", Content: resp.Content})
 
-	t := turn{usage: usage{input: resp.Usage.InputTokens, output: resp.Usage.OutputTokens}}
+	t := turn{usage: usage{
+		input:  resp.Usage.InputTokens + resp.Usage.CacheWritten + resp.Usage.CacheRead,
+		output: resp.Usage.OutputTokens,
+		cached: resp.Usage.CacheRead,
+	}}
 	var text strings.Builder
 	for _, raw := range resp.Content {
 		var b anthropicBlock
@@ -201,7 +232,7 @@ func (anthropicAdapter) testKey(ctx context.Context, baseURL, key string) error 
 	req.Header.Set("Anthropic-Version", anthropicVersion)
 	resp, err := anthropicHTTP.Do(req)
 	if err != nil {
-		return providerError(CodeProvider, "anthropic: %v", err)
+		return transportError("anthropic", err)
 	}
 	defer resp.Body.Close()
 	raw, _ := io.ReadAll(io.LimitReader(resp.Body, anthropicMaxBody))
@@ -233,12 +264,12 @@ func (c *anthropicConversation) post(ctx context.Context) (anthropicResponse, er
 		req.Header.Set("Anthropic-Beta", anthropicFallbackBeta)
 		resp, err := anthropicHTTP.Do(req)
 		if err != nil {
-			return anthropicResponse{}, providerError(CodeProvider, "anthropic: %v", err)
+			return anthropicResponse{}, transportError("anthropic", err)
 		}
 		raw, err := io.ReadAll(io.LimitReader(resp.Body, anthropicMaxBody))
 		resp.Body.Close()
 		if err != nil {
-			return anthropicResponse{}, providerError(CodeProvider, "anthropic: %v", err)
+			return anthropicResponse{}, transportError("anthropic", err)
 		}
 		if resp.StatusCode == http.StatusOK {
 			var out anthropicResponse
